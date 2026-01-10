@@ -1,0 +1,150 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  CUSTOMER
+  HANDYMAN
+}
+
+enum JobStatus {
+  PENDING
+  ACCEPTED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  REJECTED
+}
+
+enum ServiceCategory {
+  PLUMBING
+  ELECTRICAL
+  CARPENTRY
+  PAINTING
+  APPLIANCE_REPAIR
+  HVAC
+  GENERAL
+}
+
+enum MessageType {
+  TEXT
+  SYSTEM
+}
+
+model User {
+  id            String   @id @default(cuid())
+  email         String   @unique
+  password      String
+  name          String
+  phone         String?
+  role          UserRole
+  avatar        String?
+  
+  // Handyman specific fields
+  bio           String?
+  serviceCategories ServiceCategory[]
+  rating        Float?   @default(0)
+  totalJobs     Int      @default(0)
+  isAvailable   Boolean  @default(true)
+  
+  // Geolocation
+  latitude      Float?
+  longitude     Float?
+  address       String?
+  
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  
+  // Relations
+  jobsAsCustomer Job[]    @relation("CustomerJobs")
+  jobsAsHandyman Job[]    @relation("HandymanJobs")
+  messages      Message[]
+  
+  @@map("users")
+}
+
+model Job {
+  id                String         @id @default(cuid())
+  customerId        String
+  handymanId        String?
+  description       String
+  category          ServiceCategory
+  status            JobStatus      @default(PENDING)
+  
+  // Location
+  latitude          Float
+  longitude         Float
+  address           String
+  
+  // Pricing
+  basePrice         Float          // Minimum service fee
+  extensionPrice    Float?         // Additional price if extended
+  finalPrice        Float?
+  
+  // Tracking
+  acceptedAt        DateTime?
+  startedAt         DateTime?
+  completedAt       DateTime?
+  
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+  
+  // Relations
+  customer          User           @relation("CustomerJobs", fields: [customerId], references: [id])
+  handyman          User?          @relation("HandymanJobs", fields: [handymanId], references: [id])
+  messages          Message[]
+  locationUpdates   LocationUpdate[]
+  
+  @@map("jobs")
+}
+
+model Message {
+  id          String      @id @default(cuid())
+  jobId       String
+  senderId    String
+  content     String
+  type        MessageType @default(TEXT)
+  read        Boolean     @default(false)
+  createdAt   DateTime    @default(now())
+  
+  // Relations
+  job         Job         @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  sender      User        @relation(fields: [senderId], references: [id])
+  
+  @@map("messages")
+}
+
+model LocationUpdate {
+  id          String   @id @default(cuid())
+  jobId       String
+  latitude    Float
+  longitude   Float
+  timestamp   DateTime @default(now())
+  
+  // Relations
+  job         Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  
+  @@map("location_updates")
+}
+
+model ServiceCategoryConfig {
+  id            String         @id @default(cuid())
+  category      ServiceCategory @unique
+  minPrice      Float
+  name          String
+  description   String
+  
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  
+  @@map("service_category_configs")
+}
+

@@ -1,0 +1,8 @@
+{
+  "watch": ["."],
+  "ext": "js,json",
+  "ignore": ["node_modules", "prisma/migrations"],
+  "exec": "node server.js"
+}
+
+
