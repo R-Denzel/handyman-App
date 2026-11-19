@@ -29,6 +29,7 @@ export default function HandymanProfilePage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [locationConfirmed, setLocationConfirmed] = useState(user?.latitude != null && user?.longitude != null);
 
   useEffect(() => {
     if (!user || user.role !== 'HANDYMAN') {
@@ -45,9 +46,11 @@ export default function HandymanProfilePage() {
             latitude: position.coords.latitude,
             longitude: position.coords.longitude,
           }));
+          setLocationConfirmed(true);
         },
         (error) => {
           console.error('Geolocation error:', error);
+          setError('Allow location access or enter and confirm your service coordinates below.');
         }
       );
     }
@@ -66,6 +69,10 @@ export default function HandymanProfilePage() {
     e.preventDefault();
     setError('');
     setSuccess('');
+    if (!locationConfirmed || formData.serviceCategories.length === 0) {
+      setError('Choose at least one service category and confirm your location.');
+      return;
+    }
     setLoading(true);
 
     try {
@@ -168,6 +175,11 @@ export default function HandymanProfilePage() {
             <p className="text-sm text-gray-500 mt-1">
               Location: {formData.latitude.toFixed(6)}, {formData.longitude.toFixed(6)}
             </p>
+            <div className="mt-3 grid grid-cols-2 gap-3">
+              <label>Latitude<input type="number" required min={-90} max={90} step="any" value={formData.latitude} onChange={e => { setFormData({ ...formData, latitude: Number(e.target.value) }); setLocationConfirmed(false); }} className="w-full border rounded p-2" /></label>
+              <label>Longitude<input type="number" required min={-180} max={180} step="any" value={formData.longitude} onChange={e => { setFormData({ ...formData, longitude: Number(e.target.value) }); setLocationConfirmed(false); }} className="w-full border rounded p-2" /></label>
+            </div>
+            <button type="button" onClick={() => setLocationConfirmed(true)} className="mt-2 text-primary-600 underline">Confirm this service location</button>
           </div>
 
           <button

@@ -41,7 +41,8 @@ export default function HandymanJobDetailPage() {
   const { user } = useAuthStore();
   const [job, setJob] = useState<Job | null>(null);
   const [loading, setLoading] = useState(true);
-  const [locationInterval, setLocationInterval] = useState<NodeJS.Timeout | null>(null);
+  const [loadError, setLoadError] = useState('');
+  const [trackingError, setTrackingError] = useState('');
   const [extensionPrice, setExtensionPrice] = useState('');
 
   const jobId = params.id as string;
@@ -56,7 +57,9 @@ export default function HandymanJobDetailPage() {
 
     // Setup socket connection
     const socket = getSocket();
-    socket.emit('join-job', jobId);
+    const join = () => { socket.emit('join-job', jobId); fetchJob(); };
+    join();
+    socket.on('connect', join);
 
     socket.on('job-status-changed', (data: Job) => {
       if (data.id === jobId) {
@@ -67,18 +70,18 @@ export default function HandymanJobDetailPage() {
     return () => {
       socket.off('job-status-changed');
       socket.emit('leave-job', jobId);
-      if (locationInterval) {
-        clearInterval(locationInterval);
-      }
+      socket.off('connect', join);
     };
   }, [jobId, user, router]);
 
   const fetchJob = async () => {
+    setLoadError('');
     try {
       const response = await api.get(`/jobs/${jobId}`);
       setJob(response.data);
-    } catch (error) {
+    } catch (error: any) {
       console.error('Failed to fetch job:', error);
+      setLoadError(error.response?.status === 404 ? 'This job no longer exists.' : error.response?.status === 403 ? 'You no longer have access to this job.' : 'Unable to load this job. Check your connection and try again.');
     } finally {
       setLoading(false);
     }
@@ -89,8 +92,7 @@ export default function HandymanJobDetailPage() {
       await api.post(`/jobs/${jobId}/accept`);
       fetchJob();
       
-      // Start location tracking
-      startLocationTracking();
+      getSocket().emit('join-job', jobId);
     } catch (error: any) {
       alert(error.response?.data?.error || 'Failed to accept job');
     }
@@ -143,53 +145,35 @@ export default function HandymanJobDetailPage() {
     }
   };
 
-  const startLocationTracking = () => {
-    if (!navigator.geolocation) {
-      alert('Geolocation is not supported by your browser');
-      return;
-    }
-
-    const interval = setInterval(() => {
-      navigator.geolocation.getCurrentPosition(
-        async (position) => {
-          try {
-            await api.post(`/location/job/${jobId}/update`, {
-              latitude: position.coords.latitude,
-              longitude: position.coords.longitude,
-            });
-
-            // Emit to socket
-            const socket = getSocket();
-            socket.emit('location-update', {
-              jobId,
-              latitude: position.coords.latitude,
-              longitude: position.coords.longitude,
-            });
-          } catch (error) {
-            console.error('Failed to update location:', error);
-          }
-        },
-        (error) => {
-          console.error('Geolocation error:', error);
-        }
-      );
-    }, 10000); // Update every 10 seconds
-
-    setLocationInterval(interval);
-  };
+  useEffect(() => {
+    if (!job || job.handyman?.id !== user?.id || !['ACCEPTED', 'IN_PROGRESS'].includes(job.status)) return;
+    if (!navigator.geolocation) { setTrackingError('Location tracking is unavailable in this browser.'); return; }
+    let active = true;
+    const update = () => navigator.geolocation.getCurrentPosition(async position => {
+      if (!active) return;
+      try {
+        await api.post('/location/job/' + jobId + '/update', { latitude: position.coords.latitude, longitude: position.coords.longitude });
+        if (active) setTrackingError('');
+      } catch { if (active) setTrackingError('Location could not be shared. Retrying automatically.'); }
+    }, () => { if (active) setTrackingError('Allow location access to share your live position.'); });
+    update();
+    const timer = setInterval(update, 10000);
+    return () => { active = false; clearInterval(timer); };
+  }, [job?.status, job?.handyman?.id, user?.id, jobId]);
 
   if (loading) {
     return <div className="min-h-screen flex items-center justify-center">Loading...</div>;
   }
 
   if (!job) {
-    return <div className="min-h-screen flex items-center justify-center">Job not found</div>;
+    return <div className="min-h-screen flex flex-col gap-4 items-center justify-center"><p role="alert">{loadError || 'Job not found'}</p><button onClick={fetchJob} className="text-primary-600 underline">Try again</button></div>;
   }
 
   const isMyJob = job.handyman?.id === user?.id;
 
   return (
     <div className="min-h-screen bg-gray-50">
+      {loadError && <div role="alert" className="p-4 bg-red-50 text-red-700">{loadError} <button onClick={fetchJob} className="underline">Try again</button></div>}
       <nav className="bg-white shadow-sm">
         <div className="container mx-auto px-4 py-4">
           <button
@@ -210,12 +194,12 @@ export default function HandymanJobDetailPage() {
                 <p><strong>Description:</strong> {job.description}</p>
                 <p><strong>Category:</strong> {job.category}</p>
                 <p><strong>Status:</strong> <span className="capitalize">{job.status.toLowerCase().replace('_', ' ')}</span></p>
-                <p><strong>Base Price:</strong> ${job.basePrice}</p>
+                <p><strong>Base Price:</strong> UGX {job.basePrice.toLocaleString()}</p>
                 {job.extensionPrice && (
-                  <p><strong>Extension Request:</strong> ${job.extensionPrice}</p>
+                  <p><strong>Extension Request:</strong> UGX {job.extensionPrice.toLocaleString()}</p>
                 )}
                 {job.finalPrice && (
-                  <p><strong>Final Price:</strong> ${job.finalPrice}</p>
+                  <p><strong>Final Price:</strong> UGX {job.finalPrice.toLocaleString()}</p>
                 )}
                 <div className="mt-4">
                   <p><strong>Customer:</strong> {job.customer.name}</p>
@@ -229,6 +213,8 @@ export default function HandymanJobDetailPage() {
               </div>
 
               <div className="mt-6 space-y-2">
+                {trackingError && <p role="status" className="text-amber-700">{trackingError}</p>}
+                {job.status === 'ACCEPTED' && isMyJob && <button onClick={rejectJob} className="text-red-600 underline">Release job</button>}
                 {job.status === 'PENDING' && !isMyJob && (
                   <>
                     <button
@@ -237,12 +223,7 @@ export default function HandymanJobDetailPage() {
                     >
                       Accept Job
                     </button>
-                    <button
-                      onClick={rejectJob}
-                      className="w-full bg-red-600 text-white px-6 py-2 rounded-lg hover:bg-red-700 transition"
-                    >
-                      Reject Job
-                    </button>
+
                   </>
                 )}
 
@@ -257,11 +238,13 @@ export default function HandymanJobDetailPage() {
 
                 {job.status === 'IN_PROGRESS' && isMyJob && (
                   <>
-                    <div className="border-t pt-4 mt-4">
+                    {!job.extensionPrice && !job.finalPrice && <div className="border-t pt-4 mt-4">
                       <label className="block text-sm font-medium mb-2">Request Price Extension</label>
                       <div className="flex gap-2">
                         <input
                           type="number"
+                          min="1"
+                          step="1"
                           value={extensionPrice}
                           onChange={(e) => setExtensionPrice(e.target.value)}
                           placeholder="Additional amount"
@@ -274,9 +257,11 @@ export default function HandymanJobDetailPage() {
                           Request
                         </button>
                       </div>
-                    </div>
+                    </div>}
+                    {!!job.extensionPrice && !job.finalPrice && <p className="text-amber-700">Waiting for the customer to approve or decline the additional cost.</p>}
                     <button
                       onClick={completeJob}
+                      disabled={!!job.extensionPrice && !job.finalPrice}
                       className="w-full bg-green-600 text-white px-6 py-2 rounded-lg hover:bg-green-700 transition mt-4"
                     >
                       Complete Job

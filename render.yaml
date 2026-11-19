@@ -1,0 +1,79 @@
+# Proposed paid hosting configuration; creating a Blueprint incurs hosting charges.
+# Review current pricing in Render before applying. No resources have been provisioned.
+services:
+  - type: web
+    name: handyman-api
+    runtime: node
+    region: frankfurt
+    plan: 0.5c-512mb
+    rootDir: server
+    buildCommand: npm ci --include=dev && npm run prisma:generate
+    preDeployCommand: npm run prisma:deploy
+    startCommand: npm start
+    healthCheckPath: /api/ready
+    autoDeployTrigger: off
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: handyman-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: APP_ORIGIN
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false
+      - key: SMTP_HOST
+        value: smtp.gmail.com
+      - key: SMTP_PORT
+        value: "465"
+      - key: SMTP_SECURE
+        value: "true"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      - key: SUPPORT_EMAIL
+        sync: false
+      - key: SUPPORT_PHONE
+        value: "+256768359818,+256774861658"
+      - key: SERVICE_AREA
+        value: "Kampala, Ntinda"
+
+  - type: web
+    name: handyman-web
+    runtime: node
+    region: frankfurt
+    plan: 0.5c-512mb
+    rootDir: client
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start -- --hostname 0.0.0.0 --port $PORT
+    healthCheckPath: /
+    autoDeployTrigger: off
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: NEXT_PUBLIC_API_URL
+        sync: false
+      - key: NEXT_PUBLIC_SOCKET_URL
+        sync: false
+      - key: NEXT_PUBLIC_GOOGLE_MAPS_API_KEY
+        sync: false
+
+databases:
+  - name: handyman-db
+    region: frankfurt
+    plan: 0.1c-256mb
+    diskSizeGB: 5
+    postgresMajorVersion: "16"
+    databaseName: handyman
+    user: handyman
+    ipAllowList: []

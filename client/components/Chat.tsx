@@ -26,22 +26,25 @@ export default function Chat({ jobId }: ChatProps) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [newMessage, setNewMessage] = useState('');
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     fetchMessages();
 
     const socket = getSocket();
-    socket.emit('join-job', jobId);
-
-    socket.on('message', (message: Message) => {
-      setMessages(prev => [...prev, message]);
-      scrollToBottom();
-    });
+    const join = () => { socket.emit('join-job', jobId); fetchMessages(); };
+    join();
+    socket.on('connect', join);
+    const receive = (message: Message & { jobId?: string }) => {
+      if (message.jobId !== jobId) return;
+      setMessages(prev => prev.some(item => item.id === message.id) ? prev : [...prev, message]);
+    };
+    socket.on('message', receive);
 
     return () => {
-      socket.off('message');
-      socket.emit('leave-job', jobId);
+      socket.off('message', receive);
+      socket.off('connect', join);
     };
   }, [jobId]);
 
@@ -52,9 +55,10 @@ export default function Chat({ jobId }: ChatProps) {
   const fetchMessages = async () => {
     try {
       const response = await api.get(`/messages/job/${jobId}`);
-      setMessages(response.data);
+      setMessages(prev => [...response.data, ...prev.filter(item => !response.data.some((saved: Message) => saved.id === item.id))]);
     } catch (error) {
       console.error('Failed to fetch messages:', error);
+      setError('Unable to load chat. Please refresh to retry.');
     }
   };
 
@@ -69,6 +73,7 @@ export default function Chat({ jobId }: ChatProps) {
     const content = newMessage.trim();
     setNewMessage('');
     setLoading(true);
+    setError('');
 
     try {
       const response = await api.post('/messages', {
@@ -76,17 +81,11 @@ export default function Chat({ jobId }: ChatProps) {
         content,
       });
 
-      setMessages(prev => [...prev, response.data]);
-
-      // Emit to socket
-      const socket = getSocket();
-      socket.emit('new-message', {
-        jobId,
-        message: response.data,
-      });
+      setMessages(prev => prev.some(item => item.id === response.data.id) ? prev : [...prev, response.data]);
     } catch (error) {
       console.error('Failed to send message:', error);
       setNewMessage(content); // Restore message on error
+      setError('Message was not sent. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -96,6 +95,7 @@ export default function Chat({ jobId }: ChatProps) {
     <div className="bg-white rounded-lg shadow flex flex-col" style={{ height: '600px' }}>
       <div className="p-4 border-b">
         <h2 className="text-xl font-bold">Chat</h2>
+        {error && <p role="alert" className="text-red-600">{error}</p>}
       </div>
 
       <div className="flex-1 overflow-y-auto p-4 space-y-4">

@@ -1,6 +1,8 @@
 import express from 'express';
 import prisma from '../config/database.js';
 import { authenticate } from '../middleware/auth.js';
+import { validate } from '../middleware/validation.js';
+import { z } from 'zod';
 
 const router = express.Router();
 
@@ -44,7 +46,7 @@ router.get('/job/:jobId', authenticate, async (req, res) => {
 });
 
 // Send message
-router.post('/', authenticate, async (req, res) => {
+router.post('/', authenticate, validate(z.object({ jobId: z.string().min(1).max(100), content: z.string().trim().min(1).max(5000) })), async (req, res) => {
   try {
     const { jobId, content, type = 'TEXT' } = req.body;
 
@@ -83,6 +85,7 @@ router.post('/', authenticate, async (req, res) => {
       },
     });
 
+    req.app.get('io').to(`job:${jobId}`).emit('message', message);
     res.status(201).json(message);
   } catch (error) {
     console.error('Send message error:', error);

@@ -4,7 +4,7 @@ import OpenAI from "openai";
 const apiKey = process.env.OPENAI_API_KEY?.trim();
 
 // Only create the client if the key exists (prevents server crash)
-const openai = apiKey ? new OpenAI({ apiKey }) : null;
+const openai = apiKey ? new OpenAI({ apiKey, timeout: 5000, maxRetries: 0 }) : null;
 
 const SERVICE_CATEGORIES = {
   PLUMBING: "Plumbing",

@@ -1,219 +1,66 @@
-# Handy Man - On-Demand Handyman Services Platform
+# Handy Man
 
-A full-stack web application connecting customers with skilled handymen in their area, featuring real-time communication, AI-powered issue categorization, and live location tracking.
+A customer/provider marketplace launching in Kampala, Ntinda. Customers post repair requests; available providers with matching service categories within 10 km can accept them. Minimum fees default to UGX 20,000 per category. Payment is made directly to the handyman by cash or mobile money.
 
-## Tech Stack
+## Stack
 
-- **Frontend**: Next.js 14 (App Router), React, TypeScript, Tailwind CSS
-- **Backend**: Node.js, Express (JavaScript/ES Modules)
-- **Database**: PostgreSQL with Prisma ORM
-- **Real-time**: Socket.IO
-- **Maps**: Google Maps API
-- **AI**: OpenAI API (GPT for categorization), Browser Web Speech API (speech-to-text)
-- **Authentication**: JWT
+- Next.js 16, React 19, TypeScript, Tailwind CSS, Zustand
+- Express, Prisma 5, PostgreSQL, JWT authentication
+- Socket.IO for server-validated job, chat, and location updates
+- Google Maps; optional AI categorization and browser speech recognition
 
-## Features
+## Local setup
 
-1. **User Authentication**
-   - Customer and Handyman registration/login
-   - JWT-based authentication
-   - Role-based access control
+Use Node.js 20.9 or newer, preferably a maintained LTS release, and PostgreSQL.
 
-2. **Job Management**
-   - Create job requests with text or voice description
-   - AI-powered issue categorization
-   - Find nearby handymen based on location and service category
-   - Job status tracking (Pending, Accepted, In Progress, Completed)
+1. Run `npm ci` at the repository root. The postinstall installs the server and client packages.
+2. Copy `server/.env.example` to `server/.env` and `client/.env.example` to `client/.env.local`, preserving any existing configured values.
+3. Set a real `DATABASE_URL`, strong `JWT_SECRET`, and a restricted Google Maps browser key. Configure Gmail SMTP for password recovery.
+4. For a new empty database, run `npm run prisma:generate --prefix server` and `npm run prisma:deploy --prefix server`. See DEPLOYMENT.md before touching an existing database.
+5. Run `npm run dev` to start the frontend on port 3000 and backend on port 5000.
 
-3. **Pricing System**
-   - Minimum service fee per category
-   - Handyman can request price extensions
-   - Customer approval required for extensions
+No actual credentials belong in version control. The AI key is optional. Service fees can be overridden through the seven `PRICE_*_UGX` server settings.
 
-4. **Real-time Features**
-   - Live chat between customer and handyman
-   - Real-time job status updates
-   - Live location tracking during job execution
+For local PostgreSQL, start Docker Desktop and run `npm run db:local`. The helper creates private local database settings, starts PostgreSQL on localhost port 5433, and applies migrations. Run `npm run test:database --prefix server` for the real database concurrency check. This local setup has been completed and the test passed.
 
-5. **Geolocation**
-   - Google Maps integration
-   - Location-based handyman discovery
-   - Live tracking visualization
+`render.yaml` proposes paid hosting for both web services and a private managed database. No hosted resources have been created. See DEPLOYMENT.md before applying it.
 
-## Project Structure
+## Checks and production
 
-```
-handyman/
-├── server/                 # Express backend
-│   ├── config/            # Database and configuration
-│   ├── middleware/        # Auth middleware
-│   ├── routes/            # API routes
-│   ├── services/          # Business logic (AI, location)
-│   ├── prisma/            # Prisma schema and migrations
-│   └── server.js          # Express server entry point
-├── client/                # Next.js frontend
-│   ├── app/               # Next.js app router pages
-│   ├── components/        # React components
-│   └── lib/               # Utilities and API client
-└── package.json           # Root package.json
+```sh
+npm run typecheck
+npm test
+npm run build
+npm start
 ```
 
-## Setup Instructions
+The tests exercise real HTTP routes and Socket.IO against a controlled persistence adapter. They cover authorization, concurrent claims, price decisions, repeat-safe completion, recovery token reuse, registration/login, and approved booking prices. A staging PostgreSQL and browser acceptance run is still required.
 
-### Prerequisites
+Additional regression checks:
 
-- Node.js 18+ and npm
-- PostgreSQL database
-- Google Maps API key
-- OpenAI API key
-
-### Installation
-
-1. **Clone the repository and install dependencies:**
-
-```bash
-npm install
+```sh
+npm run test:database --prefix server
+npx --prefix client playwright install chromium
+npm run test:browser --prefix client
 ```
 
-This will install dependencies for both server and client.
+Run the browser suite after building. It starts an isolated production frontend on port 3100 and uses controlled API responses to check session restoration, logout, expiry, location/map failures, manual location confirmation, and job-loading retries. The PostgreSQL suite uses the local database and real HTTP/Socket.IO for persistence, permissions, price decisions, reassignment events, and competing claims/completions. CI runs both suites. These checks do not establish Gmail delivery, live Maps access, or hosted deployment readiness.
 
-2. **Set up the database:**
+On Windows, the browser suite can use installed Edge instead of downloading Chromium: set `PLAYWRIGHT_CHANNEL=msedge` in the shell before running it. Stop the development app before dependency upgrades or Prisma generation to avoid Windows compiler/engine file locks.
 
-Create a PostgreSQL database and update the connection string in `server/.env`:
+`npm start` runs both production services after a successful build. Configure public HTTPS URLs and WebSocket routing before deployment. `/api/health` checks the process; `/api/ready` checks required launch settings and database connectivity.
 
-```env
-DATABASE_URL="postgresql://user:password@localhost:5432/handyman?schema=public"
-```
+See [DEPLOYMENT.md](DEPLOYMENT.md) for migration safety, Gmail setup, hosting settings, and the live acceptance checklist. [RELEASE_REVIEW.md](RELEASE_REVIEW.md) records the original findings and current implementation status.
 
-3. **Generate Prisma client and run migrations:**
+## Booking flow
 
-```bash
-cd server
-npm run prisma:generate
-npm run prisma:migrate
-```
+1. Customers register and select a service category, review the displayed UGX fee, describe the work, and confirm its location.
+2. Providers complete their service categories, location, and availability in their profile.
+3. Eligible providers inspect approximate request details and claim a job. Acceptance shares the precise location and contact information with the assigned provider.
+4. Participants chat while active work proceeds; provider location is shared while the active job page is open with permission.
+5. Providers can request one additional charge at a time during work. Customers approve or decline it before completion.
+6. Completion records the final total. Customers pay the provider directly. Customers can cancel before work starts; providers can release accepted jobs before starting.
 
-4. **Configure environment variables:**
+## Current limits
 
-Create `server/.env` file:
-
-```env
-DATABASE_URL="postgresql://user:password@localhost:5432/handyman?schema=public"
-JWT_SECRET="your-super-secret-jwt-key-change-this-in-production"
-JWT_EXPIRES_IN="7d"
-OPENAI_API_KEY="your-openai-api-key"
-PORT=5000
-NODE_ENV=development
-CORS_ORIGIN="http://localhost:3000"
-```
-
-Create `client/.env.local` file:
-
-```env
-NEXT_PUBLIC_API_URL=http://localhost:5000
-NEXT_PUBLIC_GOOGLE_MAPS_API_KEY=your-google-maps-api-key
-NEXT_PUBLIC_SOCKET_URL=http://localhost:5000
-```
-
-5. **Start the development servers:**
-
-From the root directory:
-
-```bash
-npm run dev
-```
-
-This will start both:
-- Backend server on http://localhost:5000
-- Frontend Next.js app on http://localhost:3000
-
-Or start them separately:
-
-```bash
-# Terminal 1 - Backend
-cd server
-npm run dev
-
-# Terminal 2 - Frontend
-cd client
-npm run dev
-```
-
-## API Endpoints
-
-### Authentication
-- `POST /api/auth/register` - Register new user
-- `POST /api/auth/login` - Login user
-- `GET /api/auth/me` - Get current user
-- `PUT /api/auth/location` - Update user location
-
-### Jobs
-- `POST /api/jobs` - Create job (Customer)
-- `GET /api/jobs` - Get user's jobs
-- `GET /api/jobs/:id` - Get job details
-- `GET /api/jobs/:id/handymen` - Get nearby handymen for job
-- `POST /api/jobs/:id/accept` - Accept job (Handyman)
-- `POST /api/jobs/:id/reject` - Reject job (Handyman)
-- `POST /api/jobs/:id/start` - Start job (Handyman)
-- `POST /api/jobs/:id/complete` - Complete job (Handyman)
-- `POST /api/jobs/:id/request-extension` - Request price extension (Handyman)
-- `POST /api/jobs/:id/approve-extension` - Approve extension (Customer)
-
-### Messages
-- `GET /api/messages/job/:jobId` - Get messages for job
-- `POST /api/messages` - Send message
-
-### Handymen
-- `GET /api/handymen/:id` - Get handyman profile
-- `PUT /api/handymen/:id` - Update handyman profile
-
-### Location
-- `POST /api/location/job/:jobId/update` - Update handyman location
-- `GET /api/location/job/:jobId` - Get location updates
-
-## Database Schema
-
-The application uses the following main models:
-
-- **User**: Customers and handymen with role-based fields
-- **Job**: Job requests with status, pricing, and location
-- **Message**: Chat messages between users
-- **LocationUpdate**: Real-time location tracking data
-
-See `server/prisma/schema.prisma` for the complete schema.
-
-## Service Categories & Minimum Prices
-
-- Plumbing: $50
-- Electrical: $60
-- Carpentry: $45
-- Painting: $40
-- Appliance Repair: $55
-- HVAC: $70
-- General: $35
-
-## Development Notes
-
-- Speech-to-text uses the browser's built-in Web Speech API (webkitSpeechRecognition)
-- AI categorization uses OpenAI GPT-3.5-turbo with fallback to keyword matching
-- Location tracking updates every 10 seconds when a job is active
-- Socket.IO is used for real-time updates (chat, job status, location)
-- The server uses ES modules (type: "module" in package.json)
-- All server files use .js extension with ES6 import/export syntax
-
-## Production Deployment
-
-Before deploying to production:
-
-1. Set strong `JWT_SECRET`
-2. Configure proper CORS origins
-3. Set up environment variables securely
-4. Run database migrations in production
-5. Configure proper error logging and monitoring
-6. Set up HTTPS for secure connections
-7. Implement rate limiting for API endpoints
-8. Add input validation and sanitization
-
-## License
-
-MIT
+Provider identity verification, review submission, online payment collection, payouts, and an admin console are not implemented. Public support is handled by phone and the configured support email. The information and service terms pages describe these limits. Operators must establish backups, monitoring, dispute handling, and data deletion procedures before public launch.

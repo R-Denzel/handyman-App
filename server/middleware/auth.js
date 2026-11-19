@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken';
 import prisma from '../config/database.js';
+import { validSession } from '../services/tokens.js';
 
 export const authenticate = async (req, res, next) => {
   try {
@@ -14,6 +15,7 @@ export const authenticate = async (req, res, next) => {
       where: { id: decoded.userId },
       select: {
         id: true,
+        password: true,
         email: true,
         name: true,
         role: true,
@@ -30,11 +32,12 @@ export const authenticate = async (req, res, next) => {
       },
     });
     
-    if (!user) {
+    if (!user || !validSession(decoded, user.password)) {
       return res.status(401).json({ error: 'User not found' });
     }
     
-    req.user = user;
+    const { password, ...safeUser } = user;
+    req.user = safeUser;
     next();
   } catch (error) {
     return res.status(401).json({ error: 'Invalid token' });

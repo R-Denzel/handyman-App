@@ -6,6 +6,7 @@ export const getSocket = (): Socket => {
   if (!socket) {
     const socketUrl = process.env.NEXT_PUBLIC_SOCKET_URL || 'http://localhost:5000';
     socket = io(socketUrl, {
+      auth: { token: localStorage.getItem('token') },
       transports: ['websocket'],
     });
   }

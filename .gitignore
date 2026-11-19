@@ -36,6 +36,8 @@ Thumbs.db
 *.swo
 
 # Prisma
-server/prisma/migrations/
+*.tsbuildinfo
 
 
+playwright-report/
+test-results/

@@ -1,0 +1,20 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: handyman
+      POSTGRES_USER: handyman
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in server/.env}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - handyman-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U handyman -d handyman"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+volumes:
+  handyman-postgres:

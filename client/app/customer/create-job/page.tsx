@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import api from '@/lib/api';
 import { useAuthStore } from '@/lib/store';
@@ -10,35 +10,48 @@ export default function CreateJobPage() {
   const router = useRouter();
   const { user } = useAuthStore();
   const [description, setDescription] = useState('');
-  const [location, setLocation] = useState<{ lat: number; lng: number } | null>(null);
+  const [location, setLocation] = useState({ lat: 0.3476, lng: 32.5825 });
   const [address, setAddress] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [recording, setRecording] = useState(false);
   const [mediaRecorder, setMediaRecorder] = useState<any>(null);
+  const [manualLocation, setManualLocation] = useState(true);
+  const locationEdited = useRef(false);
+  const [category, setCategory] = useState('GENERAL');
+  const [prices, setPrices] = useState<Record<string, number | null>>({});
 
   useEffect(() => {
+    let active = true;
     if (!user || user.role !== 'CUSTOMER') {
       router.push('/auth/login');
       return;
     }
 
+    api.get('/jobs/pricing').then(response => setPrices(response.data.prices)).catch(() => setError('Unable to load service prices. Please refresh to retry.'));
     // Get user's current location
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         (position) => {
+          if (!active || locationEdited.current) return;
           setLocation({
             lat: position.coords.latitude,
             lng: position.coords.longitude,
           });
         },
         (error) => {
+          if (!active || locationEdited.current) return;
           console.error('Geolocation error:', error);
-          // Default to a fallback location
-          setLocation({ lat: 37.7749, lng: -122.4194 });
-        }
+          setError('Automatic location is unavailable. Enter your coordinates or select your location on the map.');
+          setManualLocation(true);
+        },
+        { timeout: 10000, maximumAge: 60000 }
       );
+    } else {
+      setError('Automatic location is unavailable. Please enter your coordinates.');
+      setManualLocation(true);
     }
+    return () => { active = false; };
   }, [user, router]);
 
   const startRecording = async () => {
@@ -103,12 +116,14 @@ export default function CreateJobPage() {
       setError('Please select a location');
       return;
     }
+    if (manualLocation) { setError('Confirm your service location before submitting.'); return; }
 
     setLoading(true);
 
     try {
       const response = await api.post('/jobs', {
         description,
+        category,
         latitude: location.lat,
         longitude: location.lng,
         address,
@@ -150,12 +165,23 @@ export default function CreateJobPage() {
 
         <form onSubmit={handleSubmit} className="space-y-6">
           <div>
+            <label htmlFor="category" className="block font-medium mb-2">Service category</label>
+            <select id="category" value={category} onChange={e => setCategory(e.target.value)} className="w-full border rounded-lg p-3">
+              {['PLUMBING', 'ELECTRICAL', 'CARPENTRY', 'PAINTING', 'APPLIANCE_REPAIR', 'HVAC', 'GENERAL'].map(value => <option key={value} value={value}>{value.replaceAll('_', ' ')}</option>)}
+            </select>
+            <p className="mt-2">{prices[category] ? `Minimum service fee: UGX ${prices[category]?.toLocaleString()}` : 'Booking is unavailable for this category until prices are configured.'}</p>
+            <p className="mt-2 text-sm text-gray-600">Pay the handyman directly by cash or mobile money. Any additional cost requires your approval. This app does not collect payments.</p>
+          </div>
+          <div>
             <label htmlFor="description" className="block text-sm font-medium text-gray-700 mb-2">
               Describe the Problem
             </label>
             <textarea
               id="description"
               rows={4}
+              minLength={5}
+              maxLength={5000}
+              required
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
@@ -182,9 +208,15 @@ export default function CreateJobPage() {
             </label>
             <Map
               center={location}
-              onLocationSelect={(loc) => setLocation(loc)}
+              onLocationSelect={(loc) => { locationEdited.current = true; setLocation(loc); setManualLocation(true); }}
               height="300px"
             />
+            <div className="grid grid-cols-2 gap-3 mt-3">
+              <label>Latitude<input type="number" min={-90} max={90} step="any" value={location.lat} onChange={e => { locationEdited.current = true; setLocation({ ...location, lat: Number(e.target.value) }); setManualLocation(true); }} className="w-full border rounded p-2" /></label>
+              <label>Longitude<input type="number" min={-180} max={180} step="any" value={location.lng} onChange={e => { locationEdited.current = true; setLocation({ ...location, lng: Number(e.target.value) }); setManualLocation(true); }} className="w-full border rounded p-2" /></label>
+            </div>
+            <button type="button" onClick={() => { locationEdited.current = true; setManualLocation(false); setError(''); }} className="mt-2 text-primary-600 underline">Confirm this service location</button>
+            {manualLocation && <p className="text-amber-700">Please confirm the coordinates match where the work is needed.</p>}
             <input
               type="text"
               placeholder="Address (optional)"
@@ -196,7 +228,7 @@ export default function CreateJobPage() {
 
           <button
             type="submit"
-            disabled={loading}
+            disabled={loading || !prices[category]}
             className="w-full bg-primary-600 text-white py-3 rounded-lg font-semibold hover:bg-primary-700 transition disabled:opacity-50"
           >
             {loading ? 'Creating Job...' : 'Create Job Request'}

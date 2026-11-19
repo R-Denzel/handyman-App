@@ -1,0 +1,44 @@
+name: Verify application
+on:
+  push:
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: handyman
+          POSTGRES_USER: handyman
+          POSTGRES_PASSWORD: isolated-ci-password
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U handyman -d handyman"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      DATABASE_URL: postgresql://handyman:isolated-ci-password@localhost:5433/handyman?schema=public
+      JWT_SECRET: isolated-ci-secret-never-used-in-production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
+            client/package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npm ci --prefix server
+      - run: npm ci --prefix client
+      - run: npm run prisma:generate --prefix server
+      - run: npm run prisma:deploy --prefix server
+      - run: npm test
+      - run: npm run test:database --prefix server
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+        working-directory: client
+      - run: npm run test:browser --prefix client

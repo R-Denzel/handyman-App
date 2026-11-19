@@ -7,7 +7,10 @@
     "dev:server": "cd server && npm run dev",
     "dev:client": "cd client && npm run dev",
     "build": "cd client && npm run build",
-    "start": "cd server && npm start",
+    "start": "concurrently \"npm run start --prefix server\" \"npm run start --prefix client\"",
+    "test": "npm test --prefix server",
+    "typecheck": "npm run typecheck --prefix client",
+    "db:local": "node scripts/setup-local-db.mjs",
     "postinstall": "cd server && npm install && cd ../client && npm install"
   },
   "devDependencies": {

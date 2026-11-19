@@ -46,15 +46,12 @@ export async function findNearbyHandymen(
     select: {
       id: true,
       name: true,
-      email: true,
-      phone: true,
       avatar: true,
       bio: true,
       rating: true,
       totalJobs: true,
       latitude: true,
       longitude: true,
-      address: true,
       serviceCategories: true,
     },
   });
@@ -71,7 +68,8 @@ export async function findNearbyHandymen(
       return { ...handyman, distance };
     })
     .filter((h) => h.distance <= radiusKm)
-    .sort((a, b) => a.distance - b.distance);
+    .sort((a, b) => a.distance - b.distance)
+    .map(({ latitude, longitude, ...profile }) => profile);
 
   return nearbyHandymen;
 }

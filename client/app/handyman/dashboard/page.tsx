@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import api from '@/lib/api';
 import { useAuthStore } from '@/lib/store';
+import { getSocket } from '@/lib/socket';
 
 interface Job {
   id: string;
@@ -22,6 +23,7 @@ interface Job {
     name: string;
     phone?: string;
   };
+  handyman?: { id: string; name: string };
   createdAt: string;
   acceptedAt?: string;
   startedAt?: string;
@@ -33,6 +35,7 @@ export default function HandymanDashboard() {
   const { user, clearAuth } = useAuthStore();
   const [jobs, setJobs] = useState<Job[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     if (!user || user.role !== 'HANDYMAN') {
@@ -41,14 +44,20 @@ export default function HandymanDashboard() {
     }
 
     fetchJobs();
+    const socket = getSocket();
+    socket.on('jobs-changed', fetchJobs);
+    socket.on('connect', fetchJobs);
+    return () => { socket.off('jobs-changed', fetchJobs); socket.off('connect', fetchJobs); };
   }, [user, router]);
 
   const fetchJobs = async () => {
     try {
       const response = await api.get('/jobs');
       setJobs(response.data);
+      setError('');
     } catch (error) {
       console.error('Failed to fetch jobs:', error);
+      setError('Unable to load jobs. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -91,6 +100,8 @@ export default function HandymanDashboard() {
 
       <div className="container mx-auto px-4 py-8">
         <h2 className="text-3xl font-bold mb-6">Dashboard</h2>
+        {error && <div role="alert" className="mb-4 text-red-600">{error} <button onClick={fetchJobs} className="underline">Retry</button></div>}
+        {(!user?.serviceCategories?.length || user?.latitude == null || user?.longitude == null) && <p className="mb-4">Complete your <Link href="/handyman/profile" className="text-primary-600 underline">service categories and location</Link> to find jobs within 10 km.</p>}
 
         <div className="grid md:grid-cols-2 gap-6">
           <div>
@@ -106,7 +117,7 @@ export default function HandymanDashboard() {
                     <h4 className="text-lg font-semibold mb-2">{job.description}</h4>
                     <div className="flex gap-4 text-sm text-gray-600 mb-4">
                       <span>Category: {job.category}</span>
-                      <span>Price: ${job.basePrice}</span>
+                      <span>Price: UGX {job.basePrice.toLocaleString()}</span>
                     </div>
                     <Link
                       href={`/handyman/job/${job.id}`}

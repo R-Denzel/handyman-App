@@ -62,7 +62,7 @@ export default function LoginPage() {
           </div>
 
           <div className="text-white/90 text-sm">
-            Call Us Today: <span className="font-semibold">800-123-4567</span>
+            Home repair and maintenance
           </div>
         </div>
       </header>
@@ -82,7 +82,7 @@ export default function LoginPage() {
 
           <div className="mt-8 flex flex-wrap gap-3">
             <span className="rounded-full bg-white/15 px-4 py-2 text-sm text-white/90">
-              Verified Pros
+              Skilled Service Providers
             </span>
             <span className="rounded-full bg-white/15 px-4 py-2 text-sm text-white/90">
               Quick Booking
@@ -159,6 +159,9 @@ export default function LoginPage() {
               </button>
             </form>
 
+            <p className="mt-5 text-center text-sm text-white/90">
+              <Link href="/auth/forgot-password" className="underline">Forgot your password?</Link>
+            </p>
             <p className="mt-5 text-center text-sm text-white/90">
               Don&apos;t have an account?{" "}
               <Link href="/auth/register" className="underline font-semibold">

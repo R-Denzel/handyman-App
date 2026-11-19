@@ -1,6 +1,8 @@
 import express from 'express';
 import prisma from '../config/database.js';
 import { authenticate, authorize } from '../middleware/auth.js';
+import { z } from 'zod';
+import { validate } from '../middleware/validation.js';
 
 const router = express.Router();
 
@@ -14,17 +16,12 @@ router.get('/:id', async (req, res) => {
       select: {
         id: true,
         name: true,
-        email: true,
-        phone: true,
         avatar: true,
         bio: true,
         serviceCategories: true,
         rating: true,
         totalJobs: true,
         isAvailable: true,
-        latitude: true,
-        longitude: true,
-        address: true,
       },
     });
 
@@ -40,7 +37,7 @@ router.get('/:id', async (req, res) => {
 });
 
 // Update handyman profile
-router.put('/:id', authenticate, authorize('HANDYMAN'), async (req, res) => {
+router.put('/:id', authenticate, authorize('HANDYMAN'), validate(z.object({ bio: z.string().trim().max(2000).optional(), serviceCategories: z.array(z.enum(['PLUMBING', 'ELECTRICAL', 'CARPENTRY', 'PAINTING', 'APPLIANCE_REPAIR', 'HVAC', 'GENERAL'])).max(7).optional(), isAvailable: z.boolean().optional(), latitude: z.number().min(-90).max(90).optional(), longitude: z.number().min(-180).max(180).optional(), address: z.string().trim().max(500).optional() })), async (req, res) => {
   try {
     const { id } = req.params;
 

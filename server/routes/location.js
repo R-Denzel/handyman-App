@@ -1,16 +1,18 @@
 import express from 'express';
 import prisma from '../config/database.js';
 import { authenticate, authorize } from '../middleware/auth.js';
+import { validate } from '../middleware/validation.js';
+import { z } from 'zod';
 
 const router = express.Router();
 
 // Update handyman location (for tracking)
-router.post('/job/:jobId/update', authenticate, authorize('HANDYMAN'), async (req, res) => {
+router.post('/job/:jobId/update', authenticate, authorize('HANDYMAN'), validate(z.object({ latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180) })), async (req, res) => {
   try {
     const { jobId } = req.params;
     const { latitude, longitude } = req.body;
 
-    if (!latitude || !longitude) {
+    if (latitude === undefined || longitude === undefined) {
       return res.status(400).json({ error: 'Missing coordinates' });
     }
 
@@ -36,6 +38,7 @@ router.post('/job/:jobId/update', authenticate, authorize('HANDYMAN'), async (re
       },
     });
 
+    req.app.get('io').to(`job:${jobId}`).emit('location-updated', { ...locationUpdate, jobId });
     res.json(locationUpdate);
   } catch (error) {
     console.error('Location update error:', error);

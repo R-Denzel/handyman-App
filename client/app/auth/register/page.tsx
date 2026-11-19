@@ -31,7 +31,7 @@ export default function RegisterPage() {
       if (response.data.user.role === 'CUSTOMER') {
         router.push('/customer/dashboard');
       } else {
-        router.push('/handyman/dashboard');
+        router.push('/handyman/profile');
       }
     } catch (err: any) {
       setError(err.response?.data?.error || 'Registration failed');
@@ -87,6 +87,8 @@ export default function RegisterPage() {
             <input
               type="password"
               id="password"
+              minLength={8}
+              maxLength={72}
               required
               value={formData.password}
               onChange={(e) => setFormData({ ...formData, password: e.target.value })}
@@ -129,6 +131,7 @@ export default function RegisterPage() {
           >
             {loading ? 'Creating account...' : 'Sign Up'}
           </button>
+          <p className="text-sm text-gray-600">By creating an account, you agree to the <Link href="/terms" className="underline">service and payment terms</Link> and acknowledge the <Link href="/privacy" className="underline">information notice</Link>.</p>
         </form>
 
         <p className="mt-4 text-center text-sm text-gray-600">

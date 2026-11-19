@@ -1,13 +1,15 @@
 import express from 'express';
 import bcrypt from 'bcryptjs';
-import jwt from 'jsonwebtoken';
+import { accessToken } from '../services/tokens.js';
 import prisma from '../config/database.js';
 import { authenticate } from '../middleware/auth.js';
+import { validate } from '../middleware/validation.js';
+import { z } from 'zod';
 
 const router = express.Router();
 
 // Register
-router.post('/register', async (req, res) => {
+router.post('/register', validate(z.object({ email: z.string().trim().email().max(254).transform(value => value.toLowerCase()), password: z.string().min(8).max(72).refine(value => Buffer.byteLength(value, 'utf8') <= 72, 'Password must be at most 72 UTF-8 bytes'), name: z.string().trim().min(2).max(100), phone: z.string().trim().max(30).optional(), role: z.enum(['CUSTOMER', 'HANDYMAN']), latitude: z.number().min(-90).max(90).optional(), longitude: z.number().min(-180).max(180).optional(), address: z.string().trim().max(500).optional() })), async (req, res) => {
   try {
     const { email, password, name, phone, role, latitude, longitude, address } = req.body;
 
@@ -39,6 +41,7 @@ router.post('/register', async (req, res) => {
         name,
         phone,
         role,
+        serviceCategories: [],
         latitude,
         longitude,
         address,
@@ -54,24 +57,21 @@ router.post('/register', async (req, res) => {
     });
 
     // Generate token
-    const token = jwt.sign(
-      { userId: user.id },
-      process.env.JWT_SECRET,
-      { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
-    );
+    const token = accessToken({ id: user.id, password: hashedPassword });
 
     res.status(201).json({
       user,
       token,
     });
   } catch (error) {
+    if (error.code === 'P2002') return res.status(409).json({ error: 'User already exists' });
     console.error('Registration error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
 });
 
 // Login
-router.post('/login', async (req, res) => {
+router.post('/login', validate(z.object({ email: z.string().trim().email().max(254).transform(value => value.toLowerCase()), password: z.string().min(1).max(72) })), async (req, res) => {
   try {
     const { email, password } = req.body;
 
@@ -96,11 +96,7 @@ router.post('/login', async (req, res) => {
     }
 
     // Generate token
-    const token = jwt.sign(
-      { userId: user.id },
-      process.env.JWT_SECRET,
-      { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
-    );
+    const token = accessToken(user);
 
     const { password: _, ...userWithoutPassword } = user;
 
@@ -120,7 +116,7 @@ router.get('/me', authenticate, async (req, res) => {
 });
 
 // Update user location
-router.put('/location', authenticate, async (req, res) => {
+router.put('/location', authenticate, validate(z.object({ latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180), address: z.string().trim().max(500).optional() })), async (req, res) => {
   try {
     const { latitude, longitude, address } = req.body;
 

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import api from '@/lib/api';
 import { useAuthStore } from '@/lib/store';
+import { getSocket } from '@/lib/socket';
 
 interface Job {
   id: string;
@@ -27,6 +28,7 @@ export default function CustomerDashboard() {
   const { user, clearAuth } = useAuthStore();
   const [jobs, setJobs] = useState<Job[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     if (!user || user.role !== 'CUSTOMER') {
@@ -35,14 +37,20 @@ export default function CustomerDashboard() {
     }
 
     fetchJobs();
+    const socket = getSocket();
+    socket.on('jobs-changed', fetchJobs);
+    socket.on('connect', fetchJobs);
+    return () => { socket.off('jobs-changed', fetchJobs); socket.off('connect', fetchJobs); };
   }, [user, router]);
 
   const fetchJobs = async () => {
     try {
       const response = await api.get('/jobs');
       setJobs(response.data);
+      setError('');
     } catch (error) {
       console.error('Failed to fetch jobs:', error);
+      setError('Unable to load jobs. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -75,6 +83,7 @@ export default function CustomerDashboard() {
       </nav>
 
       <div className="container mx-auto px-4 py-8">
+        {error && <p role="alert" className="mb-4 text-red-600">{error} <button onClick={fetchJobs} className="underline">Retry</button></p>}
         <div className="flex justify-between items-center mb-6">
           <h2 className="text-3xl font-bold">My Jobs</h2>
           <Link
@@ -105,7 +114,7 @@ export default function CustomerDashboard() {
                     <div className="flex gap-4 text-sm text-gray-600">
                       <span>Category: {job.category}</span>
                       <span>Status: {job.status}</span>
-                      <span>Price: ${job.finalPrice || job.basePrice}</span>
+                      <span>Price: UGX {(job.finalPrice ?? job.basePrice).toLocaleString()}</span>
                     </div>
                     {job.handyman && (
                       <div className="mt-2">
