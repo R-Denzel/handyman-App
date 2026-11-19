@@ -108,7 +108,9 @@ export default function HandymanDashboard() {
             <h3 className="text-2xl font-semibold mb-4">Available Jobs</h3>
             {availableJobs.length === 0 ? (
               <div className="bg-white p-6 rounded-lg shadow">
-                <p className="text-gray-600">No available jobs at the moment</p>
+                <p className="text-gray-600">{user?.isAvailable === false ? 'You are unavailable for new jobs. Enable availability in your profile to see matching requests.' : 'No open requests match your service categories within 10 km.'}</p>
+                <p className="mt-2 text-sm text-gray-600">Your categories: {user?.serviceCategories?.map(category => category.replaceAll('_', ' ')).join(', ') || 'None selected'}.</p>
+                <Link href="/handyman/profile" className="mt-2 inline-block text-primary-600 underline">Update categories, availability, or location</Link>
               </div>
             ) : (
               <div className="space-y-4">

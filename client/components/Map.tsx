@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Loader } from '@googlemaps/js-api-loader';
+import { mapsKeyConfigured, subscribeMapsAuthFailure } from '@/lib/maps';
 
 interface MapProps {
   center: { lat: number; lng: number };
@@ -18,17 +19,31 @@ export default function Map({ center, markers = EMPTY_MARKERS, onLocationSelect,
 
   useEffect(() => {
     let active = true;
+    let failed = false;
     let instance: google.maps.Map | undefined;
+    const unavailable = () => {
+      failed = true;
+      if (active) {
+        setMap(null);
+        setError('Map unavailable. You can still use the service location coordinates.');
+      }
+    };
+    const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY?.trim();
+    if (!mapsKeyConfigured(apiKey)) {
+      unavailable();
+      return () => { active = false; };
+    }
+    const unsubscribe = subscribeMapsAuthFailure(unavailable);
     const initMap = async () => {
       const loader = new Loader({
-        apiKey: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || '',
+        apiKey: apiKey!,
         version: 'weekly',
       });
 
       const { Map } = await loader.importLibrary('maps');
       await loader.importLibrary('marker');
 
-      if (active && mapRef.current) {
+      if (active && !failed && mapRef.current) {
         const mapInstance = new Map(mapRef.current, {
           center,
           zoom: 15,
@@ -51,8 +66,8 @@ export default function Map({ center, markers = EMPTY_MARKERS, onLocationSelect,
       }
     };
 
-    initMap().catch(() => { if (active) setError('Map unavailable. Check your connection or maps configuration.'); });
-    return () => { active = false; if (instance) google.maps.event.clearInstanceListeners(instance); };
+    initMap().catch(unavailable);
+    return () => { active = false; unsubscribe(); if (instance) google.maps.event.clearInstanceListeners(instance); };
   }, []);
 
   // Update center when it changes
@@ -81,7 +96,7 @@ export default function Map({ center, markers = EMPTY_MARKERS, onLocationSelect,
     return () => newMarkers.forEach(marker => marker.setMap(null));
   }, [map, markers]);
 
-  return <div><div ref={mapRef} style={{ height, width: '100%' }} className="rounded-lg" />{error && <p role="alert" className="text-red-600">{error}</p>}</div>;
+  return <div>{!error && <div ref={mapRef} style={{ height, width: '100%' }} className="rounded-lg" />}{error && <p role="status" className="rounded-lg bg-gray-100 p-4 text-gray-700">{error}</p>}</div>;
 }
 
 

@@ -48,6 +48,8 @@ Run the browser suite after building. It starts an isolated production frontend 
 
 On Windows, the browser suite can use installed Edge instead of downloading Chromium: set `PLAYWRIGHT_CHANNEL=msedge` in the shell before running it. Stop the development app before dependency upgrades or Prisma generation to avoid Windows compiler/engine file locks.
 
+To include the real two-account browser booking/chat test, start the local PostgreSQL database and `npm run dev`, then set `RUN_LIVE_BOOKING_TESTS=1` before running the browser suite. This mode uses the local frontend on port 3000 and API on port 5000, registers temporary accounts, and removes only their records afterward. The test refuses databases outside `localhost:5433/handyman`. Maps requests are blocked in the test; booking, discovery, chat, price approval, and completion use the real local backend and database.
+
 `npm start` runs both production services after a successful build. Configure public HTTPS URLs and WebSocket routing before deployment. `/api/health` checks the process; `/api/ready` checks required launch settings and database connectivity.
 
 See [DEPLOYMENT.md](DEPLOYMENT.md) for migration safety, Gmail setup, hosting settings, and the live acceptance checklist. [RELEASE_REVIEW.md](RELEASE_REVIEW.md) records the original findings and current implementation status.

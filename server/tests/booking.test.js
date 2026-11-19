@@ -175,3 +175,12 @@ test('new bookings use approved UGX prices and valid zero coordinates', async ()
   assert.equal(created.status, 201);
   assert.equal(created.data.basePrice, 20000);
 });
+
+test('discovery requires a matching category even for an available nearby provider', async () => {
+  job = { id: 'job', customerId: 'customer', handymanId: null, category: 'GENERAL', status: 'PENDING', description: 'Leaking tap', latitude: 0, longitude: 0, address: 'Private home', basePrice: 20000, extensionPrice: null, finalPrice: null };
+  assert.equal((await request('/jobs', 'first')).data.length, 0);
+  assert.equal((await request('/jobs/job', 'first')).status, 403);
+  job.category = 'PLUMBING';
+  assert.equal((await request('/jobs', 'first')).data.length, 1);
+  assert.equal((await request('/jobs/job', 'first')).status, 200);
+});

@@ -18,7 +18,7 @@ export default function CreateJobPage() {
   const [mediaRecorder, setMediaRecorder] = useState<any>(null);
   const [manualLocation, setManualLocation] = useState(true);
   const locationEdited = useRef(false);
-  const [category, setCategory] = useState('GENERAL');
+  const [category, setCategory] = useState('');
   const [prices, setPrices] = useState<Record<string, number | null>>({});
 
   useEffect(() => {
@@ -107,6 +107,7 @@ export default function CreateJobPage() {
     e.preventDefault();
     setError('');
 
+    if (!category) { setError('Choose the service category that matches the work.'); return; }
     if (!description.trim()) {
       setError('Please describe the problem');
       return;
@@ -166,10 +167,11 @@ export default function CreateJobPage() {
         <form onSubmit={handleSubmit} className="space-y-6">
           <div>
             <label htmlFor="category" className="block font-medium mb-2">Service category</label>
-            <select id="category" value={category} onChange={e => setCategory(e.target.value)} className="w-full border rounded-lg p-3">
+            <select id="category" required value={category} onChange={e => setCategory(e.target.value)} className="w-full border rounded-lg p-3">
+              <option value="" disabled>Choose a service category</option>
               {['PLUMBING', 'ELECTRICAL', 'CARPENTRY', 'PAINTING', 'APPLIANCE_REPAIR', 'HVAC', 'GENERAL'].map(value => <option key={value} value={value}>{value.replaceAll('_', ' ')}</option>)}
             </select>
-            <p className="mt-2">{prices[category] ? `Minimum service fee: UGX ${prices[category]?.toLocaleString()}` : 'Booking is unavailable for this category until prices are configured.'}</p>
+            <p className="mt-2">{!category ? 'Choose the category that matches the work so the right providers can find your request.' : prices[category] ? `Minimum service fee: UGX ${prices[category]?.toLocaleString()}` : 'Booking is unavailable for this category until prices are configured.'}</p>
             <p className="mt-2 text-sm text-gray-600">Pay the handyman directly by cash or mobile money. Any additional cost requires your approval. This app does not collect payments.</p>
           </div>
           <div>

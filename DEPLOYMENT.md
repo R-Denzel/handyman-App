@@ -52,6 +52,12 @@ Copy the environment examples into the respective environment files or hosting e
 
 Frontend environment values are included at build time: configure them before building and rebuild when they change.
 
+## Google Maps project/key errors
+
+`ApiProjectMapError` means Google could not resolve the key or its associated project. The app skips loading Maps when the browser key is empty or an example placeholder, and handles Google's authentication-failure callback by showing the coordinate fallback. This does not repair an invalid Cloud project.
+
+To enable live maps, select an active project in Google Cloud, enable the Maps JavaScript API and billing, and create a browser API key in that project. Restrict the key to the Maps JavaScript API and the frontend's website referrers, including `http://localhost:3000/*` for local development and the actual HTTPS production domain. Put it in `client/.env.local` as `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`, or in the frontend host's build environment. Restart development after changing it; rebuild/redeploy production because Next.js embeds public environment values at build time. If Google still cannot resolve the project/key, create a replacement key in an active project and retry after it propagates. See [Google's error reference](https://developers.google.com/maps/documentation/javascript/error-messages#api-project-map-error).
+
 ## Database migrations
 
 For a **new empty database**:
