@@ -277,6 +277,11 @@ export default function JobDetailPage() {
                 )}
                 {job.handyman && (
                   <div className="mt-4 rounded-xl bg-slate-50 p-4">
+                    {job.status === 'PENDING' && (
+                      <p className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-[.1em] text-primary-700">
+                        <i className="h-2 w-2 animate-pulse rounded-full bg-primary-500" />Waiting for them to accept
+                      </p>
+                    )}
                     <p className="font-bold">{job.handyman.name}</p>
                     {job.handyman.phone && (
                       <a href={`tel:${job.handyman.phone}`} className="mt-1 inline-block text-sm font-bold text-primary-700 hover:underline">

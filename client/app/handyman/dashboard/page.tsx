@@ -42,6 +42,8 @@ export default function HandymanDashboard() {
   const [availabilityLoading, setAvailabilityLoading] = useState(false);
   const [actionError, setActionError] = useState('');
   const [search, setSearch] = useState('');
+  const [notice, setNotice] = useState('');
+  const [respondingTo, setRespondingTo] = useState<string | null>(null);
 
   useEffect(() => {
     if (!authReady) return;
@@ -73,11 +75,15 @@ export default function HandymanDashboard() {
         .then((response) => setJobs(response.data))
         .catch((error) => console.error('Failed to refresh jobs:', error));
     };
-    socket.on('job-assigned', refreshJobs);
+    const handleAssigned = (job: Job) => {
+      setNotice(`New request for you: ${job.category.toLowerCase().replace('_', ' ')}${job.customer?.name ? ` from ${job.customer.name}` : ''}.`);
+      refreshJobs();
+    };
+    socket.on('job-assigned', handleAssigned);
     socket.on('job-available', refreshJobs);
     socket.on('job-status-changed', refreshJobs);
     return () => {
-      socket.off('job-assigned', refreshJobs);
+      socket.off('job-assigned', handleAssigned);
       socket.off('job-available', refreshJobs);
       socket.off('job-status-changed', refreshJobs);
     };
@@ -106,17 +112,38 @@ export default function HandymanDashboard() {
     }
   };
 
+  const respondToRequest = async (jobId: string, decision: 'accept' | 'reject') => {
+    if (decision === 'reject' && !confirm('Decline this request? The customer can then choose someone else.')) return;
+    setRespondingTo(jobId);
+    setActionError('');
+    try {
+      await api.post(`/jobs/${jobId}/${decision}`);
+      if (decision === 'accept') {
+        router.push(`/handyman/job/${jobId}`);
+        return;
+      }
+      const response = await api.get('/jobs');
+      setJobs(response.data);
+    } catch (error: any) {
+      setActionError(error.response?.data?.error || 'Could not respond to this request.');
+    } finally {
+      setRespondingTo(null);
+    }
+  };
+
   const handleLogout = () => {
     clearAuth();
     router.push('/');
   };
 
   const myJobs = jobs.filter(job => job.handyman?.id === user?.id);
+  // Requests a customer sent to this handyman, waiting for a reply.
+  const incomingRequests = myJobs.filter(job => job.status === 'PENDING');
   const availableJobs = jobs.filter(job => job.status === 'PENDING' && !job.handyman);
   const visibleAvailableJobs = availableJobs.filter((job) =>
     `${job.description} ${job.category} ${job.address}`.toLowerCase().includes(search.toLowerCase())
   );
-  const visibleMyJobs = myJobs.filter((job) =>
+  const visibleMyJobs = myJobs.filter((job) => job.status !== 'PENDING').filter((job) =>
     `${job.description} ${job.category} ${job.customer.name}`.toLowerCase().includes(search.toLowerCase())
   );
 
@@ -171,9 +198,13 @@ export default function HandymanDashboard() {
 
         <div className="mx-auto max-w-[1180px] px-5 py-8 md:px-8">
           {actionError && <p role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{actionError}</p>}
-          {(!user?.serviceCategories?.length || user.latitude === undefined || user.longitude === undefined) && (
+          {(!user?.serviceCategories?.length || user.latitude == null || user.longitude == null) && (
             <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-orange-200 bg-orange-50 p-4">
-              <div><p className="font-extrabold text-slate-900">Finish your professional profile</p><p className="mt-1 text-sm text-slate-600">Add your service categories and location to see relevant nearby jobs.</p></div>
+              <div><p className="font-extrabold text-slate-900">Finish your professional profile</p><p className="mt-1 text-sm text-slate-600">
+                {!user?.serviceCategories?.length
+                  ? 'Add the services you offer. Until then you won\'t see any job requests.'
+                  : 'Add your location. Until then customers can\'t find you on the map or send you requests.'}
+              </p></div>
               <Link href="/handyman/profile" className="rounded-lg bg-primary-600 px-4 py-2.5 text-sm font-bold text-white">Complete profile</Link>
             </div>
           )}
@@ -183,6 +214,57 @@ export default function HandymanDashboard() {
               <h2 className="mt-1 text-3xl font-black tracking-tight">{user?.name || 'Professional'}</h2>
             </div>
           </div>
+
+          {notice && (
+            <div role="status" className="mt-6 flex items-center justify-between gap-3 rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 text-sm font-bold text-teal-800">
+              {notice}
+              <button onClick={() => setNotice('')} aria-label="Dismiss" className="text-teal-600 hover:text-teal-900">✕</button>
+            </div>
+          )}
+
+          {incomingRequests.length > 0 && (
+            <section className="mt-6 rounded-2xl border-2 border-primary-200 bg-white p-5" aria-labelledby="incoming-requests">
+              <div className="flex items-center gap-2">
+                <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-primary-500" />
+                <h3 id="incoming-requests" className="text-lg font-black">
+                  {incomingRequests.length === 1 ? 'A customer requested you' : `${incomingRequests.length} customers requested you`}
+                </h3>
+              </div>
+              <p className="mt-1 text-sm text-slate-500">Accept to start chatting and arrange the work, or decline so they can choose someone else.</p>
+              <div className="mt-4 space-y-3">
+                {incomingRequests.map((job) => (
+                  <div key={job.id} className="rounded-xl border border-slate-200 p-4">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <span className="rounded-full bg-orange-50 px-2.5 py-1 text-xs font-bold text-primary-700">{job.category.replace('_', ' ')}</span>
+                        <h4 className="mt-2 font-extrabold">{job.description}</h4>
+                        <p className="mt-1 text-sm text-slate-500">
+                          {job.customer.name}{job.distance !== undefined && job.distance !== null ? ` · ${job.distance.toFixed(1)} km away` : ''} · from ${job.basePrice}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 gap-2">
+                        <button
+                          onClick={() => respondToRequest(job.id, 'reject')}
+                          disabled={respondingTo === job.id}
+                          className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-60"
+                        >
+                          Decline
+                        </button>
+                        <button
+                          onClick={() => respondToRequest(job.id, 'accept')}
+                          disabled={respondingTo === job.id}
+                          className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-bold text-white hover:bg-primary-700 disabled:opacity-60"
+                        >
+                          {respondingTo === job.id ? 'Saving…' : 'Accept'}
+                        </button>
+                      </div>
+                    </div>
+                    <Link href={`/handyman/job/${job.id}`} className="mt-3 inline-block text-sm font-bold text-primary-700 hover:underline">View details</Link>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
 
           <div className="mt-7 grid gap-4 sm:grid-cols-3">
             {[
