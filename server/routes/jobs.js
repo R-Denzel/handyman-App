@@ -17,14 +17,35 @@ const SERVICE_MIN_PRICES = {
   GENERAL: 35,
 };
 
+const SERVICE_CATEGORIES = Object.keys(SERVICE_MIN_PRICES);
+
 function emitJobUpdate(req, job) {
   req.app.get('io')?.to(`job:${job.id}`).emit('job-status-changed', job);
 }
 
+// Suggest a service category for a description. The customer confirms or changes it.
+router.post('/suggest-category', authenticate, authorize('CUSTOMER'), async (req, res) => {
+  const { description } = req.body;
+  if (typeof description !== 'string' || !description.trim()) {
+    return res.status(400).json({ error: 'Describe the problem first' });
+  }
+  try {
+    const category = await categorizeIssue(description.trim().slice(0, 1000));
+    res.json({ category: SERVICE_CATEGORIES.includes(category) ? category : 'GENERAL' });
+  } catch (error) {
+    console.error('Category suggestion error:', error);
+    res.json({ category: 'GENERAL' });
+  }
+});
+
 // Create job request
 router.post('/', authenticate, authorize('CUSTOMER'), async (req, res) => {
   try {
-    const { description, latitude, longitude, address } = req.body;
+    const { description, latitude, longitude, address, category: chosenCategory } = req.body;
+
+    if (chosenCategory !== undefined && chosenCategory !== null && !SERVICE_CATEGORIES.includes(chosenCategory)) {
+      return res.status(400).json({ error: 'Choose a valid service category' });
+    }
 
     if (
       typeof description !== 'string' ||
@@ -42,8 +63,8 @@ router.post('/', authenticate, authorize('CUSTOMER'), async (req, res) => {
       return res.status(400).json({ error: 'Address must be text' });
     }
 
-    // Categorize issue using AI
-    const category = await categorizeIssue(description);
+    // Use the customer's chosen category; otherwise suggest one from the description.
+    const category = chosenCategory || await categorizeIssue(description);
     const basePrice = SERVICE_MIN_PRICES[category] || SERVICE_MIN_PRICES.GENERAL;
 
     // Create job

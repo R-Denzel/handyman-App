@@ -18,14 +18,14 @@ const QUICK_STARTS = [
   'Room needs painting',
 ];
 
-const STARTING_PRICES: Array<[string, number]> = [
-  ['General', 35],
-  ['Painting', 40],
-  ['Carpentry', 45],
-  ['Plumbing', 50],
-  ['Appliance repair', 55],
-  ['Electrical', 60],
-  ['HVAC', 70],
+const CATEGORIES: Array<{ value: string; label: string }> = [
+  { value: 'PLUMBING', label: 'Plumbing' },
+  { value: 'ELECTRICAL', label: 'Electrical' },
+  { value: 'CARPENTRY', label: 'Carpentry' },
+  { value: 'PAINTING', label: 'Painting' },
+  { value: 'APPLIANCE_REPAIR', label: 'Appliance repair' },
+  { value: 'HVAC', label: 'Heating and cooling' },
+  { value: 'GENERAL', label: 'General / other' },
 ];
 
 export default function CreateJobPage() {
@@ -52,6 +52,30 @@ export default function CreateJobPage() {
   }, [authReady, user, router]);
 
   const [locating, setLocating] = useState(false);
+  const [category, setCategory] = useState('');
+  const [suggestedCategory, setSuggestedCategory] = useState('');
+  const [categoryTouched, setCategoryTouched] = useState(false);
+  const [suggesting, setSuggesting] = useState(false);
+
+  // Suggest a category once the customer pauses typing. The suggestion only
+  // pre-fills the choice; the customer can always change it.
+  useEffect(() => {
+    const text = description.trim();
+    if (text.length < 10) return;
+    const timer = setTimeout(async () => {
+      setSuggesting(true);
+      try {
+        const response = await api.post('/jobs/suggest-category', { description: text });
+        setSuggestedCategory(response.data.category);
+        if (!categoryTouched) setCategory(response.data.category);
+      } catch {
+        // Suggestions are optional; the customer can still pick a category.
+      } finally {
+        setSuggesting(false);
+      }
+    }, 800);
+    return () => clearTimeout(timer);
+  }, [description, categoryTouched]);
 
   const detectLocation = () => {
     const savedLocation = user?.latitude !== undefined && user?.longitude !== undefined && user.latitude !== null && user.longitude !== null
@@ -188,6 +212,7 @@ export default function CreateJobPage() {
     try {
       const response = await api.post('/jobs', {
         description: description.trim(),
+        category: category || undefined,
         latitude: location.lat,
         longitude: location.lng,
         address,
@@ -203,7 +228,9 @@ export default function CreateJobPage() {
 
   const descriptionReady = description.trim().length > 0;
   const locationReady = Boolean(location);
+  const categoryReady = Boolean(category);
   const canSubmit = descriptionReady && locationReady && !loading;
+  const categoryLabel = CATEGORIES.find((item) => item.value === category)?.label;
 
   return (
     <main className="min-h-screen bg-[#f7f8fa]">
@@ -224,7 +251,7 @@ export default function CreateJobPage() {
             New service request
           </div>
           <h1 className="mt-4 text-3xl font-black tracking-tight text-slate-950 md:text-4xl">What needs fixing?</h1>
-          <p className="mt-2 text-slate-500">Tell us about the problem and where it is. We&apos;ll match it to the right trade and show you verified professionals nearby.</p>
+          <p className="mt-2 text-slate-500">Tell us about the problem and where it is. We&apos;ll suggest the right trade and show you professionals nearby who offer it.</p>
         </div>
 
         {error && (
@@ -297,11 +324,52 @@ export default function CreateJobPage() {
               </div>
             </section>
 
-            {/* Step 2: location */}
+            {/* Step 2: service type */}
+            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,.04)] md:p-7">
+              <div className="flex items-start gap-4">
+                <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl text-sm font-black ${categoryReady ? 'bg-teal-50 text-teal-700' : 'bg-orange-50 text-primary-700'}`}>{categoryReady ? '✓' : '2'}</span>
+                <div>
+                  <h2 className="text-lg font-black text-slate-950">Service type</h2>
+                  <p className="mt-0.5 text-sm text-slate-500">
+                    {suggesting
+                      ? 'Suggesting a service type…'
+                      : suggestedCategory
+                        ? 'We suggested one from your description. Change it if it doesn\'t look right.'
+                        : 'Pick the trade that fits best, or we\'ll suggest one from your description.'}
+                  </p>
+                </div>
+              </div>
+              <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Service type">
+                {CATEGORIES.map((item) => {
+                  const selected = category === item.value;
+                  return (
+                    <button
+                      key={item.value}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      onClick={() => { setCategory(item.value); setCategoryTouched(true); }}
+                      className={`relative rounded-xl border px-3 py-3 text-left text-sm font-bold transition ${
+                        selected
+                          ? 'border-primary-500 bg-orange-50 text-primary-800 ring-4 ring-orange-100'
+                          : 'border-slate-200 text-slate-700 hover:border-primary-200 hover:bg-orange-50/50'
+                      }`}
+                    >
+                      {item.label}
+                      {suggestedCategory === item.value && (
+                        <span className="mt-1 block text-[11px] font-extrabold uppercase tracking-[.08em] text-primary-600">Suggested</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* Step 3: location */}
             <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,.04)] md:p-7">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="flex items-start gap-4">
-                  <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl text-sm font-black ${locationReady ? 'bg-teal-50 text-teal-700' : 'bg-orange-50 text-primary-700'}`}>{locationReady ? '✓' : '2'}</span>
+                  <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl text-sm font-black ${locationReady ? 'bg-teal-50 text-teal-700' : 'bg-orange-50 text-primary-700'}`}>{locationReady ? '✓' : '3'}</span>
                   <div>
                     <h2 className="text-lg font-black text-slate-950">Job location</h2>
                     <p className="mt-0.5 text-sm text-slate-500">We only share the exact address with the professional you choose.</p>
@@ -407,7 +475,7 @@ export default function CreateJobPage() {
                 </div>
                 <div className="flex items-start justify-between gap-4 pt-3">
                   <dt className="font-bold text-slate-500">Service type</dt>
-                  <dd className="text-right font-semibold text-slate-900">Detected automatically</dd>
+                  <dd className={`text-right font-semibold ${categoryLabel ? 'text-slate-900' : 'text-slate-400'}`}>{categoryLabel || 'Suggested from your description'}</dd>
                 </div>
               </dl>
               <button
@@ -418,26 +486,15 @@ export default function CreateJobPage() {
                 {loading ? 'Submitting request…' : 'Submit request'}
               </button>
               <p className="mt-3 text-center text-xs leading-5 text-slate-500">
-                {canSubmit || loading ? 'Any cost above the minimum fee needs your approval.' : `Add ${!descriptionReady ? 'a description' : ''}${!descriptionReady && !locationReady ? ' and ' : ''}${!locationReady ? 'the job location' : ''} to continue.`}
+                {canSubmit || loading ? 'The professional confirms the price with you. Any extra cost needs your approval.' : `Add ${!descriptionReady ? 'a description' : ''}${!descriptionReady && !locationReady ? ' and ' : ''}${!locationReady ? 'the job location' : ''} to continue.`}
               </p>
             </div>
 
-            <div className="rounded-2xl border border-slate-200 bg-white p-5">
-              <p className="text-xs font-bold uppercase tracking-[.14em] text-slate-400">Minimum service fees</p>
-              <ul className="mt-3 divide-y divide-slate-100 text-sm">
-                {STARTING_PRICES.map(([name, price]) => (
-                  <li key={name} className="flex justify-between gap-2 py-1.5">
-                    <span className="text-slate-600">{name}</span>
-                    <span className="font-extrabold text-slate-900">${price}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
 
             <div className="rounded-2xl border border-slate-200 bg-white p-5">
               <p className="text-xs font-bold uppercase tracking-[.14em] text-slate-400">What happens next</p>
               <ol className="mt-4 space-y-4 text-sm">
-                <li className="flex gap-3"><span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-orange-50 text-xs font-black text-primary-700">1</span><p><strong>We notify nearby pros</strong><br /><span className="text-slate-500">Matched to your service type.</span></p></li>
+                <li className="flex gap-3"><span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-orange-50 text-xs font-black text-primary-700">1</span><p><strong>We notify nearby pros</strong><br /><span className="text-slate-500">Only those who offer this service.</span></p></li>
                 <li className="flex gap-3"><span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-blue-50 text-xs font-black text-blue-700">2</span><p><strong>You choose a handyman</strong><br /><span className="text-slate-500">Compare ratings and distance.</span></p></li>
                 <li className="flex gap-3"><span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-teal-50 text-xs font-black text-teal-700">3</span><p><strong>Track the work live</strong><br /><span className="text-slate-500">Chat and follow progress.</span></p></li>
               </ol>
