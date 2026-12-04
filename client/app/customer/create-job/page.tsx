@@ -25,6 +25,8 @@ const CATEGORIES: Array<{ value: string; label: string }> = [
   { value: 'PAINTING', label: 'Painting' },
   { value: 'APPLIANCE_REPAIR', label: 'Appliance repair' },
   { value: 'HVAC', label: 'Heating and cooling' },
+  { value: 'TILING', label: 'Tiling' },
+  { value: 'TAILORING', label: 'Tailoring' },
   { value: 'GENERAL', label: 'General / other' },
 ];
 

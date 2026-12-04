@@ -18,6 +18,8 @@ const SERVICE_CATEGORIES = {
   PAINTING: 'Painting',
   APPLIANCE_REPAIR: 'Appliance Repair',
   HVAC: 'HVAC',
+  TILING: 'Tiling',
+  TAILORING: 'Tailoring',
   GENERAL: 'General',
 };
 
@@ -54,11 +56,11 @@ export async function categorizeIssue(description) {
     return categorizeByKeywords(description);
   }
   try {
-    const prompt = `You are a service categorization assistant. Categorize the following service request into one of these categories: Plumbing, Electrical, Carpentry, Painting, Appliance Repair, HVAC, or General.
+    const prompt = `You are a service categorization assistant. Categorize the following service request into one of these categories: Plumbing, Electrical, Carpentry, Painting, Appliance Repair, HVAC, Tiling, Tailoring, or General.
 
 Service request: "${description}"
 
-Respond with ONLY the category name (one word: Plumbing, Electrical, Carpentry, Painting, Appliance_Repair, HVAC, or General).`;
+Respond with ONLY the category name (one word: Plumbing, Electrical, Carpentry, Painting, Appliance_Repair, HVAC, Tiling, Tailoring, or General).`;
 
     const completion = await openai.chat.completions.create({
       model: 'gpt-3.5-turbo',
@@ -78,6 +80,8 @@ Respond with ONLY the category name (one word: Plumbing, Electrical, Carpentry, 
       'APPLIANCE REPAIR': 'APPLIANCE_REPAIR',
       'APPLIANCE_REPAIR': 'APPLIANCE_REPAIR',
       'HVAC': 'HVAC',
+      'TILING': 'TILING',
+      'TAILORING': 'TAILORING',
       'GENERAL': 'GENERAL',
     };
 
@@ -96,11 +100,13 @@ function categorizeByKeywords(description) {
   const lowerDesc = description.toLowerCase();
   
   const keywords = {
+    TILING: ['tile', 'tiles', 'tiling', 'grout'],
     PLUMBING: ['pipe', 'leak', 'water', 'drain', 'faucet', 'toilet', 'sink', 'shower', 'plumb'],
     ELECTRICAL: ['wire', 'electrical', 'outlet', 'switch', 'circuit', 'breaker', 'light', 'power'],
     CARPENTRY: ['wood', 'door', 'cabinet', 'furniture', 'frame', 'carpenter', 'shelf'],
     PAINTING: ['paint', 'wall', 'ceiling', 'brush', 'color'],
     APPLIANCE_REPAIR: ['appliance', 'washer', 'dryer', 'oven', 'refrigerator', 'dishwasher', 'microwave'],
+    TAILORING: ['tailor', 'sew', 'stitch', 'hem', 'dress', 'trousers', 'curtain', 'zip', 'zipper'],
     HVAC: ['heating', 'cooling', 'air', 'conditioning', 'furnace', 'ac', 'hvac', 'thermostat'],
   };
 

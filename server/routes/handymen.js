@@ -89,6 +89,8 @@ router.put('/:id', authenticate, authorize('HANDYMAN'), async (req, res) => {
       'PAINTING',
       'APPLIANCE_REPAIR',
       'HVAC',
+      'TILING',
+      'TAILORING',
       'GENERAL',
     ];
     if (

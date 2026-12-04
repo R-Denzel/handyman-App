@@ -31,6 +31,8 @@ enum ServiceCategory {
   PAINTING
   APPLIANCE_REPAIR
   HVAC
+  TILING
+  TAILORING
   GENERAL
 }
 
@@ -94,6 +96,11 @@ model Job {
   acceptedAt        DateTime?
   startedAt         DateTime?
   completedAt       DateTime?
+
+  // Opt-in trip location sharing (handyman travelling to the customer).
+  // Sharing is active while tripSharingExpiresAt is in the future.
+  tripSharingStartedAt  DateTime?
+  tripSharingExpiresAt  DateTime?
 
   // Customer review, left once after completion
   customerRating    Int?

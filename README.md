@@ -95,7 +95,18 @@ npm run prisma:migrate
 
 4. **Configure environment variables:**
 
-Create `server/.env` file:
+Copy the examples and fill in your values: `server/.env.example` to `server/.env`, and `client/.env.example` to `client/.env.local`. The OpenAI, SMTP and Google Maps keys are optional.
+
+Then seed the service categories (and, optionally, development test accounts):
+
+```bash
+cd server
+npm run prisma:seed
+```
+
+The seeded minimum fees are placeholders, not validated prices. Replace them before a pilot.
+
+For reference, `server/.env` looks like this:
 
 ```env
 DATABASE_URL="postgresql://user:password@localhost:5432/handyman?schema=public"
@@ -184,19 +195,13 @@ See `server/prisma/schema.prisma` for the complete schema.
 
 ## Service Categories & Minimum Prices
 
-- Plumbing: $50
-- Electrical: $60
-- Carpentry: $45
-- Painting: $40
-- Appliance Repair: $55
-- HVAC: $70
-- General: $35
+Minimum fees per category are stored in the `service_category_configs` table and seeded by `npm run prisma:seed`. The seeded values are development placeholders, not validated market rates. Categories: Plumbing, Electrical, Carpentry, Painting, Appliance Repair, Heating and cooling (HVAC), Tiling, Tailoring, General.
 
 ## Development Notes
 
 - Speech-to-text uses the browser's built-in Web Speech API (webkitSpeechRecognition)
 - AI categorization uses OpenAI GPT-3.5-turbo with fallback to keyword matching
-- Location tracking updates every 10 seconds when a job is active
+- Trip location sharing is opt-in: the handyman turns it on after accepting a job. It sends a position every 10 seconds and stops when the job starts, after 2 hours, or when turned off. Stored positions are deleted when sharing stops or the job starts or completes.
 - Socket.IO is used for real-time updates (chat, job status, location)
 - The server uses ES modules (type: "module" in package.json)
 - All server files use .js extension with ES6 import/export syntax

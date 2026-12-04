@@ -35,6 +35,7 @@ interface Job {
   completedAt?: string;
   customerRating?: number | null;
   customerReview?: string | null;
+  tripSharingExpiresAt?: string | null;
 }
 
 export default function HandymanJobDetailPage() {
@@ -48,6 +49,8 @@ export default function HandymanJobDetailPage() {
   const [actionLoading, setActionLoading] = useState(false);
   const [extensionPrice, setExtensionPrice] = useState('');
   const locationInterval = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const [sharingError, setSharingError] = useState('');
 
   const jobId = params.id as string;
 
@@ -84,11 +87,22 @@ export default function HandymanJobDetailPage() {
     };
   }, [authReady, jobId, user?.id, user?.role, router]);
 
+  const sharingExpiresAt = job?.tripSharingExpiresAt ? new Date(job.tripSharingExpiresAt).getTime() : 0;
+  const sharingActive = job?.status === 'ACCEPTED' && sharingExpiresAt > now;
+
+  // Re-render when the sharing window ends so the interval below stops.
+  useEffect(() => {
+    if (!sharingActive) return;
+    const timer = setTimeout(() => setNow(Date.now()), sharingExpiresAt - Date.now() + 500);
+    return () => clearTimeout(timer);
+  }, [sharingActive, sharingExpiresAt]);
+
+  // Send the position only while the handyman has chosen to share the trip.
   useEffect(() => {
     if (
       job?.handyman?.id !== user?.id ||
       !job ||
-      !['ACCEPTED', 'IN_PROGRESS'].includes(job.status) ||
+      !sharingActive ||
       !navigator.geolocation
     ) {
       if (locationInterval.current) {
@@ -110,7 +124,7 @@ export default function HandymanJobDetailPage() {
             console.error('Failed to update location:', error);
           }
         },
-        (error) => console.error('Geolocation error:', error),
+        () => setSharingError('Your device didn\'t share its location. Allow location access for this site to share your trip.'),
         { enableHighAccuracy: true, maximumAge: 5000 }
       );
     };
@@ -123,7 +137,22 @@ export default function HandymanJobDetailPage() {
         locationInterval.current = null;
       }
     };
-  }, [job?.id, job?.status, job?.handyman?.id, jobId, user?.id]);
+  }, [job?.id, job?.handyman?.id, sharingActive, jobId, user?.id]);
+
+  const setTripSharing = async (share: boolean) => {
+    setActionLoading(true);
+    setActionError('');
+    setSharingError('');
+    try {
+      const response = await api.post(`/location/job/${jobId}/share/${share ? 'start' : 'stop'}`);
+      setNow(Date.now());
+      setJob(response.data);
+    } catch (error: any) {
+      setActionError(error.response?.data?.error || 'Could not change trip sharing.');
+    } finally {
+      setActionLoading(false);
+    }
+  };
 
   const fetchJob = async () => {
     try {
@@ -143,7 +172,7 @@ export default function HandymanJobDetailPage() {
     try {
       const response = await api.post(`/jobs/${jobId}/accept`);
       setJob(response.data);
-      setActionSuccess('Job accepted. Location sharing will start when permitted.');
+      setActionSuccess('Job accepted. You can share your trip with the customer while you travel.');
     } catch (error: any) {
       setActionError(error.response?.data?.error || 'Failed to accept job');
     } finally {
@@ -285,6 +314,32 @@ export default function HandymanJobDetailPage() {
                       </button>
                     )}
                   </>
+                )}
+
+                {job.status === 'ACCEPTED' && isMyJob && (
+                  <div className="rounded-xl border border-slate-200 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <p className="text-sm font-extrabold text-slate-900">Share your trip</p>
+                        <p className="mt-0.5 text-xs text-slate-500">
+                          {sharingActive
+                            ? `The customer can see your location until ${new Date(sharingExpiresAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}, or until you start the job.`
+                            : 'Optional. Lets the customer see you on the way. It stops when you start the job, after 2 hours, or when you turn it off.'}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setTripSharing(!sharingActive)}
+                        disabled={actionLoading}
+                        aria-pressed={sharingActive}
+                        className={`rounded-lg px-4 py-2 text-sm font-bold disabled:opacity-60 ${sharingActive ? 'border border-slate-300 bg-white text-slate-700' : 'bg-slate-900 text-white'}`}
+                      >
+                        {sharingActive ? 'Stop sharing' : 'Start sharing'}
+                      </button>
+                    </div>
+                    {sharingActive && <p className="mt-2 flex items-center gap-2 text-xs font-bold text-teal-700"><i className="h-2 w-2 animate-pulse rounded-full bg-teal-500" />Sharing your location</p>}
+                    {sharingError && <p role="alert" className="mt-2 text-xs font-semibold text-amber-700">{sharingError}</p>}
+                  </div>
                 )}
 
                 {job.status === 'ACCEPTED' && isMyJob && (

@@ -35,6 +35,7 @@ interface Job {
   completedAt?: string;
   customerRating?: number | null;
   customerReview?: string | null;
+  tripSharingExpiresAt?: string | null;
 }
 
 interface Handyman {
@@ -208,7 +209,9 @@ export default function JobDetailPage() {
     return <div className="min-h-screen flex items-center justify-center">Job not found</div>;
   }
 
-  const markers = locationUpdates.length > 0
+  const tripSharingActive = Boolean(job.tripSharingExpiresAt && new Date(job.tripSharingExpiresAt).getTime() > Date.now());
+
+  const markers = locationUpdates.length > 0 && tripSharingActive
     ? [{
         lat: locationUpdates[locationUpdates.length - 1].latitude,
         lng: locationUpdates[locationUpdates.length - 1].longitude,
@@ -393,7 +396,7 @@ export default function JobDetailPage() {
               </div>
             )}
 
-            {job.status === 'ACCEPTED' || job.status === 'IN_PROGRESS' ? (
+            {job.status === 'ACCEPTED' && tripSharingActive ? (
               <section className="rounded-2xl border border-slate-200 bg-white p-5 md:p-6">
                 <div className="mb-4 flex items-center justify-between">
                   <div><p className="text-xs font-bold uppercase tracking-[.12em] text-slate-400">On the way</p><h2 className="mt-1 text-xl font-black">Live tracking</h2></div>
@@ -404,6 +407,13 @@ export default function JobDetailPage() {
                   markers={markers}
                   height="300px"
                 />
+                <p className="mt-2 text-xs text-slate-500">{job.handyman?.name || 'Your handyman'} is sharing their trip. Sharing ends when they arrive and start the job.</p>
+              </section>
+            ) : job.status === 'ACCEPTED' ? (
+              <section className="rounded-2xl border border-slate-200 bg-white p-5 md:p-6">
+                <p className="text-xs font-bold uppercase tracking-[.12em] text-slate-400">On the way</p>
+                <h2 className="mt-1 text-xl font-black">Trip location</h2>
+                <p className="mt-2 text-sm text-slate-500">{job.handyman?.name || 'Your handyman'} isn&apos;t sharing their location. They can choose to share it while travelling to you.</p>
               </section>
             ) : null}
           </div>

@@ -6,7 +6,9 @@ import { categorizeIssue } from '../services/aiService.js';
 
 const router = express.Router();
 
-// Service category minimum prices (in dollars)
+// Fallback minimum fees, used only when a category has no row in
+// service_category_configs (seed it with `npm run prisma:seed`).
+// Placeholders, not validated market rates.
 const SERVICE_MIN_PRICES = {
   PLUMBING: 50,
   ELECTRICAL: 60,
@@ -14,6 +16,8 @@ const SERVICE_MIN_PRICES = {
   PAINTING: 40,
   APPLIANCE_REPAIR: 55,
   HVAC: 70,
+  TILING: 45,
+  TAILORING: 20,
   GENERAL: 35,
 };
 
@@ -65,7 +69,8 @@ router.post('/', authenticate, authorize('CUSTOMER'), async (req, res) => {
 
     // Use the customer's chosen category; otherwise suggest one from the description.
     const category = chosenCategory || await categorizeIssue(description);
-    const basePrice = SERVICE_MIN_PRICES[category] || SERVICE_MIN_PRICES.GENERAL;
+    const categoryConfig = await prisma.serviceCategoryConfig.findUnique({ where: { category } });
+    const basePrice = categoryConfig?.minPrice ?? SERVICE_MIN_PRICES[category] ?? SERVICE_MIN_PRICES.GENERAL;
 
     // Create job
     const job = await prisma.job.create({
@@ -368,6 +373,10 @@ router.post('/:jobId/start', authenticate, authorize('HANDYMAN'), async (req, re
       data: {
         status: 'IN_PROGRESS',
         startedAt: new Date(),
+        // Arriving ends the trip: stop any location sharing.
+        ...(job.tripSharingExpiresAt && job.tripSharingExpiresAt > new Date()
+          ? { tripSharingExpiresAt: new Date() }
+          : {}),
       },
       include: {
         customer: {
@@ -391,6 +400,7 @@ router.post('/:jobId/start', authenticate, authorize('HANDYMAN'), async (req, re
       },
     });
 
+    await prisma.locationUpdate.deleteMany({ where: { jobId } });
     emitJobUpdate(req, updatedJob);
     res.json(updatedJob);
   } catch (error) {
@@ -665,6 +675,8 @@ router.post('/:jobId/complete', authenticate, authorize('HANDYMAN'), async (req,
         },
       },
     });
+
+    await prisma.locationUpdate.deleteMany({ where: { jobId } });
 
     // Update handyman stats
     await prisma.user.update({
