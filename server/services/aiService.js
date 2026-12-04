@@ -1,8 +1,15 @@
 import OpenAI from 'openai';
 
-const openai = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY,
-});
+// Create the client lazily so the server can start without an OpenAI key.
+// Without a key, categorization falls back to keyword matching.
+let openaiClient = null;
+function getOpenAI() {
+  if (!process.env.OPENAI_API_KEY) return null;
+  if (!openaiClient) {
+    openaiClient = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+  }
+  return openaiClient;
+}
 
 const SERVICE_CATEGORIES = {
   PLUMBING: 'Plumbing',
@@ -20,6 +27,10 @@ const SERVICE_CATEGORIES = {
  * For web usage, you may need to convert the audio blob to a File object first
  */
 export async function speechToText(audioFile) {
+  const openai = getOpenAI();
+  if (!openai) {
+    throw new Error('Speech-to-text requires OPENAI_API_KEY');
+  }
   try {
     // Ensure audioFile is a File object or readable stream
     const transcription = await openai.audio.transcriptions.create({
@@ -38,6 +49,10 @@ export async function speechToText(audioFile) {
  * Categorize issue description into service category using OpenAI
  */
 export async function categorizeIssue(description) {
+  const openai = getOpenAI();
+  if (!openai) {
+    return categorizeByKeywords(description);
+  }
   try {
     const prompt = `You are a service categorization assistant. Categorize the following service request into one of these categories: Plumbing, Electrical, Carpentry, Painting, Appliance Repair, HVAC, or General.
 
@@ -89,8 +104,13 @@ function categorizeByKeywords(description) {
     HVAC: ['heating', 'cooling', 'air', 'conditioning', 'furnace', 'ac', 'hvac', 'thermostat'],
   };
 
+  // Match at word starts ("leaking" matches "leak"), but short keywords like
+  // "ac" and "air" must be whole words so "replace" or "repair" don't match.
+  const matches = (word) =>
+    new RegExp(word.length <= 3 ? `\\b${word}\\b` : `\\b${word}`).test(lowerDesc);
+
   for (const [category, words] of Object.entries(keywords)) {
-    if (words.some(word => lowerDesc.includes(word))) {
+    if (words.some(matches)) {
       return category;
     }
   }

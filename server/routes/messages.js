@@ -49,7 +49,7 @@ router.get('/job/:jobId', authenticate, async (req, res) => {
 // Send message
 router.post('/', authenticate, async (req, res) => {
   try {
-    const { jobId, content, type = 'TEXT' } = req.body;
+    const { jobId, content } = req.body;
 
     if (typeof jobId !== 'string' || typeof content !== 'string' || !content.trim()) {
       return res.status(400).json({ error: 'Missing required fields' });
@@ -79,7 +79,7 @@ router.post('/', authenticate, async (req, res) => {
         jobId,
         senderId: req.user.id,
         content: content.trim(),
-        type,
+        type: 'TEXT',
       },
       include: {
         sender: {

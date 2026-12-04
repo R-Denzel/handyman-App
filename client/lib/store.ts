@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { disconnectSocket } from './socket';
 
 export interface User {
   id: string;
@@ -40,6 +41,7 @@ export const useAuthStore = create<AuthStore>((set) => ({
   clearAuth: () => {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
+    disconnectSocket();
     set({ user: null, token: null, authReady: true });
   },
   updateUser: (updates) =>

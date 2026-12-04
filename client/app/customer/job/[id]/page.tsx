@@ -78,7 +78,8 @@ export default function JobDetailPage() {
         setJob(data);
       }
     };
-    const handleLocation = (data: { latitude: number; longitude: number; timestamp?: string }) => {
+    const handleLocation = (data: { jobId?: string; latitude: number; longitude: number; timestamp?: string }) => {
+      if (data.jobId && data.jobId !== jobId) return;
       setLocationUpdates((previous) => [
         ...previous,
         { ...data, timestamp: data.timestamp || new Date().toISOString() },
@@ -127,7 +128,8 @@ export default function JobDetailPage() {
   const fetchLocationUpdates = async () => {
     try {
       const response = await api.get(`/location/job/${jobId}`);
-      setLocationUpdates(response.data);
+      // The API returns newest first; keep oldest-to-newest so the last entry is the latest position.
+      setLocationUpdates([...response.data].reverse());
     } catch (error) {
       console.error('Failed to fetch location updates:', error);
     }
@@ -196,7 +198,7 @@ export default function JobDetailPage() {
       <div className="mx-auto max-w-7xl px-5 py-8 md:px-8">
         <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="text-xs font-bold uppercase tracking-[.14em] text-slate-400">Active service request</p>
+            <p className="text-xs font-bold uppercase tracking-[.14em] text-slate-400">{['COMPLETED', 'CANCELLED', 'REJECTED'].includes(job.status) ? 'Service request' : 'Active service request'}</p>
             <h1 className="mt-2 text-3xl font-black tracking-tight">{job.category.replace('_', ' ')} service</h1>
             <p className="mt-1 text-slate-500">{job.address || 'Location selected on map'}</p>
           </div>
@@ -331,7 +333,7 @@ export default function JobDetailPage() {
               <div className="rounded-2xl border border-slate-200 bg-white p-6">
                 <div className="grid h-11 w-11 place-items-center rounded-xl bg-slate-100 text-xl">◫</div>
                 <h2 className="mt-4 font-black">Job chat</h2>
-                <p className="mt-1 text-sm leading-6 text-slate-500">Chat opens once a handyman accepts your request.</p>
+                <p className="mt-1 text-sm leading-6 text-slate-500">{job.status === 'COMPLETED' || job.status === 'CANCELLED' ? 'Chat is closed for this job.' : 'Chat opens once a handyman accepts your request.'}</p>
               </div>
             )}
             <section className="rounded-2xl border border-slate-200 bg-white p-6">

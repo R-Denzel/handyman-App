@@ -65,8 +65,10 @@ export default function HandymanProfilePage() {
       bio: user.bio || '',
       serviceCategories: user.serviceCategories || [],
       isAvailable: user.isAvailable ?? true,
-      latitude: user.latitude ?? null,
-      longitude: user.longitude ?? null,
+      // Keep a freshly detected location if the saved profile has none yet;
+      // otherwise the auth refresh would wipe the geolocation result.
+      latitude: user.latitude ?? previous.latitude,
+      longitude: user.longitude ?? previous.longitude,
       address: user.address || '',
     }));
   }, [user]);
@@ -209,8 +211,26 @@ export default function HandymanProfilePage() {
               className="w-full rounded-lg border border-slate-200 px-4 py-3 focus:border-primary-500 focus:outline-none"
               placeholder="Your address"
             />
-            <p className="text-sm text-gray-500 mt-1">
-              Location: {formData.latitude?.toFixed(6) ?? 'not set'}, {formData.longitude?.toFixed(6) ?? 'not set'}
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              {(['latitude', 'longitude'] as const).map((field) => (
+                <label key={field} className="text-xs font-bold capitalize text-slate-600">
+                  {field}
+                  <input
+                    type="number"
+                    step="any"
+                    value={formData[field] ?? ''}
+                    onChange={(e) => {
+                      const value = e.target.value.trim() === '' ? null : Number(e.target.value);
+                      setFormData((prev) => ({ ...prev, [field]: Number.isFinite(value) ? value : null }));
+                    }}
+                    placeholder={field === 'latitude' ? 'e.g. 37.7749' : 'e.g. -122.4194'}
+                    className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-normal text-slate-900 focus:border-primary-500 focus:outline-none"
+                  />
+                </label>
+              ))}
+            </div>
+            <p className="mt-1 text-sm text-gray-500">
+              Customers within 10 km of this location can find you. It is filled in automatically when location access is allowed.
             </p>
           </div>
 

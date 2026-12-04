@@ -60,16 +60,19 @@ export default function HandymanJobDetailPage() {
 
     // Setup socket connection
     const socket = getSocket();
-    socket.emit('join-job', jobId);
-
-    socket.on('job-status-changed', (data: Job) => {
+    const joinJob = () => socket.emit('join-job', jobId);
+    const handleJobStatus = (data: Job) => {
       if (data.id === jobId) {
         setJob(data);
       }
-    });
+    };
+    socket.on('connect', joinJob);
+    socket.on('job-status-changed', handleJobStatus);
+    if (socket.connected) joinJob();
 
     return () => {
-      socket.off('job-status-changed');
+      socket.off('connect', joinJob);
+      socket.off('job-status-changed', handleJobStatus);
       socket.emit('leave-job', jobId);
     };
   }, [authReady, jobId, user?.id, user?.role, router]);
@@ -337,7 +340,7 @@ export default function HandymanJobDetailPage() {
               <div className="rounded-2xl border border-slate-200 bg-white p-6">
                 <div className="grid h-11 w-11 place-items-center rounded-xl bg-slate-100 text-xl">◫</div>
                 <h2 className="mt-4 font-black">Job chat</h2>
-                <p className="mt-1 text-sm leading-6 text-slate-500">Chat opens after you accept the job.</p>
+                <p className="mt-1 text-sm leading-6 text-slate-500">{job.status === 'COMPLETED' || job.status === 'CANCELLED' ? 'Chat is closed for this job.' : 'Chat opens after you accept the job.'}</p>
               </div>
             )}
           </div>
