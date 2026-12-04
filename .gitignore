@@ -34,8 +34,3 @@ Thumbs.db
 .idea/
 *.swp
 *.swo
-
-# Prisma
-server/prisma/migrations/
-
-

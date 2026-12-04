@@ -48,17 +48,21 @@ interface Handyman {
 export default function JobDetailPage() {
   const router = useRouter();
   const params = useParams();
-  const { user } = useAuthStore();
+  const { user, authReady } = useAuthStore();
   const [job, setJob] = useState<Job | null>(null);
   const [handymen, setHandymen] = useState<Handyman[]>([]);
   const [loading, setLoading] = useState(true);
   const [showHandymen, setShowHandymen] = useState(false);
   const [selectedHandyman, setSelectedHandyman] = useState<string | null>(null);
+  const [handymenLoading, setHandymenLoading] = useState(false);
+  const [actionLoading, setActionLoading] = useState(false);
+  const [actionError, setActionError] = useState('');
   const [locationUpdates, setLocationUpdates] = useState<Array<{ latitude: number; longitude: number; timestamp: string }>>([]);
 
   const jobId = params.id as string;
 
   useEffect(() => {
+    if (!authReady) return;
     if (!user || user.role !== 'CUSTOMER') {
       router.push('/auth/login');
       return;
@@ -67,26 +71,31 @@ export default function JobDetailPage() {
     fetchJob();
     fetchLocationUpdates();
 
-    // Setup socket connection
     const socket = getSocket();
-    socket.emit('join-job', jobId);
-
-    socket.on('job-status-changed', (data: Job) => {
+    const joinJob = () => socket.emit('join-job', jobId);
+    const handleJobStatus = (data: Job) => {
       if (data.id === jobId) {
         setJob(data);
       }
-    });
-
-    socket.on('location-updated', (data: { latitude: number; longitude: number }) => {
-      setLocationUpdates(prev => [...prev, { ...data, timestamp: new Date().toISOString() }]);
-    });
+    };
+    const handleLocation = (data: { latitude: number; longitude: number; timestamp?: string }) => {
+      setLocationUpdates((previous) => [
+        ...previous,
+        { ...data, timestamp: data.timestamp || new Date().toISOString() },
+      ]);
+    };
+    socket.on('connect', joinJob);
+    socket.on('job-status-changed', handleJobStatus);
+    socket.on('location-updated', handleLocation);
+    if (socket.connected) joinJob();
 
     return () => {
-      socket.off('job-status-changed');
-      socket.off('location-updated');
+      socket.off('connect', joinJob);
+      socket.off('job-status-changed', handleJobStatus);
+      socket.off('location-updated', handleLocation);
       socket.emit('leave-job', jobId);
     };
-  }, [jobId, user, router]);
+  }, [authReady, jobId, user?.id, user?.role, router]);
 
   const fetchJob = async () => {
     try {
@@ -94,18 +103,24 @@ export default function JobDetailPage() {
       setJob(response.data);
     } catch (error) {
       console.error('Failed to fetch job:', error);
+      setActionError('Could not load this job. Refresh the page or return to your dashboard.');
     } finally {
       setLoading(false);
     }
   };
 
   const fetchHandymen = async () => {
+    setHandymenLoading(true);
+    setActionError('');
     try {
       const response = await api.get(`/jobs/${jobId}/handymen`);
       setHandymen(response.data);
       setShowHandymen(true);
     } catch (error) {
       console.error('Failed to fetch handymen:', error);
+      setActionError('Could not load nearby handymen. Please try again.');
+    } finally {
+      setHandymenLoading(false);
     }
   };
 
@@ -120,9 +135,31 @@ export default function JobDetailPage() {
 
   const selectHandyman = async (handymanId: string) => {
     setSelectedHandyman(handymanId);
-    // In a real app, you'd send a notification/request to the handyman
-    // For now, we'll just show a message
-    alert(`Request sent to handyman. They will be notified.`);
+    setActionLoading(true);
+    setActionError('');
+    try {
+      const response = await api.post(`/jobs/${jobId}/assign`, { handymanId });
+      setJob(response.data);
+      setShowHandymen(false);
+    } catch (error: any) {
+      setActionError(error.response?.data?.error || 'Could not assign this handyman. Please try again.');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const cancelJob = async () => {
+    if (!confirm('Cancel this job request?')) return;
+    setActionLoading(true);
+    setActionError('');
+    try {
+      const response = await api.post(`/jobs/${jobId}/cancel`);
+      setJob(response.data);
+    } catch (error: any) {
+      setActionError(error.response?.data?.error || 'Could not cancel this job.');
+    } finally {
+      setActionLoading(false);
+    }
   };
 
   if (loading) {
@@ -134,134 +171,189 @@ export default function JobDetailPage() {
   }
 
   const markers = locationUpdates.length > 0
-    ? locationUpdates.map(update => ({
-        lat: update.latitude,
-        lng: update.longitude,
+    ? [{
+        lat: locationUpdates[locationUpdates.length - 1].latitude,
+        lng: locationUpdates[locationUpdates.length - 1].longitude,
         label: 'H',
-      }))
+      }]
     : [{ lat: job.latitude, lng: job.longitude, label: 'J' }];
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <nav className="bg-white shadow-sm">
-        <div className="container mx-auto px-4 py-4">
+    <main className="min-h-screen bg-[#f7f8fa]">
+      <nav className="border-b border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 md:px-8">
           <button
             onClick={() => router.push('/customer/dashboard')}
-            className="text-primary-600 hover:text-primary-700"
+            className="text-sm font-bold text-slate-600 hover:text-primary-700"
           >
             ← Back to Dashboard
           </button>
+          <span className="font-black">Handy <span className="text-primary-600">/</span> Job #{job.id.slice(-6).toUpperCase()}</span>
+          <span className="rounded-full bg-orange-50 px-3 py-1.5 text-xs font-extrabold text-primary-700">{job.status.replace('_', ' ')}</span>
         </div>
       </nav>
 
-      <div className="container mx-auto px-4 py-8 max-w-6xl">
-        <div className="grid md:grid-cols-2 gap-6">
+      <div className="mx-auto max-w-7xl px-5 py-8 md:px-8">
+        <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <div className="bg-white p-6 rounded-lg shadow mb-6">
-              <h1 className="text-2xl font-bold mb-4">Job Details</h1>
+            <p className="text-xs font-bold uppercase tracking-[.14em] text-slate-400">Active service request</p>
+            <h1 className="mt-2 text-3xl font-black tracking-tight">{job.category.replace('_', ' ')} service</h1>
+            <p className="mt-1 text-slate-500">{job.address || 'Location selected on map'}</p>
+          </div>
+          <div className="rounded-2xl border border-slate-200 bg-white px-5 py-3">
+            <p className="text-xs font-bold text-slate-400">CURRENT PRICE</p>
+            <p className="mt-1 text-2xl font-black">${job.finalPrice || job.basePrice}</p>
+          </div>
+        </div>
+        {actionError && <p role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-bold text-red-700">{actionError}</p>}
+        <div className="grid gap-6 lg:grid-cols-[1.1fr_.9fr]">
+          <div className="space-y-6">
+            <section className="rounded-2xl border border-slate-200 bg-white p-5 md:p-6">
+              <h2 className="text-xl font-black">Job details</h2>
               <div className="space-y-2">
-                <p><strong>Description:</strong> {job.description}</p>
-                <p><strong>Category:</strong> {job.category}</p>
-                <p><strong>Status:</strong> <span className="capitalize">{job.status.toLowerCase().replace('_', ' ')}</span></p>
-                <p><strong>Base Price:</strong> ${job.basePrice}</p>
+                <p className="mt-4 leading-7 text-slate-700">{job.description}</p>
+                <p className="text-sm text-slate-500">Base estimate <strong className="text-slate-900">${job.basePrice}</strong></p>
                 {job.extensionPrice && (
-                  <p><strong>Extension Request:</strong> ${job.extensionPrice}</p>
+                  <p className="text-sm text-slate-500">Additional work requested <strong className="text-slate-900">${job.extensionPrice}</strong></p>
                 )}
                 {job.finalPrice && (
-                  <p><strong>Final Price:</strong> ${job.finalPrice}</p>
+                  <p className="text-sm text-slate-500">Approved total <strong className="text-slate-900">${job.finalPrice}</strong></p>
                 )}
                 {job.handyman && (
-                  <div className="mt-4">
-                    <p><strong>Handyman:</strong> {job.handyman.name}</p>
+                  <div className="mt-4 rounded-xl bg-slate-50 p-4">
+                    <p className="font-bold">{job.handyman.name}</p>
                     {job.handyman.phone && (
-                      <a href={`tel:${job.handyman.phone}`} className="text-primary-600 hover:underline">
-                        Call: {job.handyman.phone}
+                      <a href={`tel:${job.handyman.phone}`} className="mt-1 inline-block text-sm font-bold text-primary-700 hover:underline">
+                        Call professional · {job.handyman.phone}
                       </a>
                     )}
                   </div>
                 )}
               </div>
 
-              {job.status === 'PENDING' && !job.handyman && (
-                <button
-                  onClick={fetchHandymen}
-                  className="mt-4 bg-primary-600 text-white px-6 py-2 rounded-lg hover:bg-primary-700 transition"
-                >
-                  Find Handymen
-                </button>
+              {job.status === 'PENDING' && (
+                <div className="mt-4 flex flex-wrap gap-3">
+                  {!job.handyman && (
+                    <button
+                      onClick={fetchHandymen}
+                      disabled={handymenLoading}
+                      className="rounded-xl bg-primary-600 px-6 py-3 font-bold text-white hover:bg-primary-700 disabled:opacity-60"
+                    >
+                      {handymenLoading ? 'Finding nearby handymen…' : 'Find nearby handymen'}
+                    </button>
+                  )}
+                  <button onClick={cancelJob} disabled={actionLoading} className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-bold text-slate-600 disabled:opacity-60">
+                    Cancel request
+                  </button>
+                </div>
               )}
 
-              {job.status === 'ACCEPTED' && job.extensionPrice && !job.finalPrice && (
+              {job.status === 'IN_PROGRESS' && job.extensionPrice && !job.finalPrice && (
                 <div className="mt-4">
                   <p className="mb-2">Handyman requested price extension: ${job.extensionPrice}</p>
                   <button
                     onClick={async () => {
                       try {
-                        await api.post(`/jobs/${jobId}/approve-extension`);
-                        fetchJob();
+                        setActionLoading(true);
+                        const response = await api.post(`/jobs/${jobId}/approve-extension`);
+                        setJob(response.data);
                       } catch (error) {
                         console.error('Failed to approve extension:', error);
+                        setActionError('Failed to approve the updated price. Please try again.');
+                      } finally {
+                        setActionLoading(false);
                       }
                     }}
-                    className="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700 transition"
+                    disabled={actionLoading}
+                    className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-60"
                   >
-                    Approve Extension
+                    {actionLoading ? 'Saving…' : 'Approve Extension'}
                   </button>
                 </div>
               )}
-            </div>
+            </section>
 
             {showHandymen && handymen.length > 0 && (
-              <div className="bg-white p-6 rounded-lg shadow">
-                <h2 className="text-xl font-bold mb-4">Available Handymen</h2>
+              <section className="rounded-2xl border border-slate-200 bg-white p-5 md:p-6">
+                <h2 className="text-xl font-black">Nearby professionals</h2>
+                <p className="mb-4 mt-1 text-sm text-slate-500">Choose a trusted local professional for this request.</p>
                 <div className="space-y-4">
                   {handymen.map((handyman) => (
-                    <div key={handyman.id} className="border p-4 rounded">
-                      <h3 className="font-semibold">{handyman.name}</h3>
-                      {handyman.bio && <p className="text-sm text-gray-600">{handyman.bio}</p>}
-                      <div className="flex justify-between items-center mt-2">
-                        <div className="text-sm">
-                          {handyman.rating && <span>⭐ {handyman.rating.toFixed(1)}</span>}
-                          <span className="ml-2">Jobs: {handyman.totalJobs}</span>
-                          <span className="ml-2">Distance: {handyman.distance.toFixed(1)} km</span>
+                    <div key={handyman.id} className="rounded-xl border border-slate-200 p-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-3">
+                          <div className="grid h-11 w-11 place-items-center rounded-full bg-slate-900 font-black text-white">{handyman.name.slice(0, 1)}</div>
+                          <div>
+                            <h3 className="font-extrabold">{handyman.name}</h3>
+                            <p className="text-xs text-slate-500">★ {handyman.rating?.toFixed(1) || 'New'} · {handyman.totalJobs} jobs · {handyman.distance.toFixed(1)} km</p>
+                          </div>
                         </div>
                         <button
                           onClick={() => selectHandyman(handyman.id)}
-                          className="bg-primary-600 text-white px-4 py-2 rounded hover:bg-primary-700 transition"
+                          disabled={actionLoading}
+                          className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-60"
                         >
-                          Select
+                          {actionLoading && selectedHandyman === handyman.id ? 'Requesting…' : 'Request'}
                         </button>
                       </div>
+                      {handyman.bio && <p className="mt-3 text-sm text-slate-600">{handyman.bio}</p>}
                     </div>
                   ))}
                 </div>
+              </section>
+            )}
+
+            {showHandymen && handymen.length === 0 && (
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-600">
+                No nearby professionals match this service yet. Try again later.
               </div>
             )}
 
             {job.status === 'ACCEPTED' || job.status === 'IN_PROGRESS' ? (
-              <div className="bg-white p-6 rounded-lg shadow mt-6">
-                <h2 className="text-xl font-bold mb-4">Live Tracking</h2>
+              <section className="rounded-2xl border border-slate-200 bg-white p-5 md:p-6">
+                <div className="mb-4 flex items-center justify-between">
+                  <div><p className="text-xs font-bold uppercase tracking-[.12em] text-slate-400">On the way</p><h2 className="mt-1 text-xl font-black">Live tracking</h2></div>
+                  <span className="flex items-center gap-2 text-xs font-bold text-teal-700"><i className="h-2 w-2 rounded-full bg-teal-500" />Live</span>
+                </div>
                 <Map
                   center={{ lat: job.latitude, lng: job.longitude }}
                   markers={markers}
                   height="300px"
                 />
-              </div>
+              </section>
             ) : null}
           </div>
 
-          <div>
+          <div className="space-y-6">
             {(job.status === 'ACCEPTED' || job.status === 'IN_PROGRESS') && job.handyman ? (
               <Chat jobId={jobId} />
             ) : (
-              <div className="bg-white p-6 rounded-lg shadow">
-                <p className="text-gray-600">Chat will be available once a handyman accepts the job.</p>
+              <div className="rounded-2xl border border-slate-200 bg-white p-6">
+                <div className="grid h-11 w-11 place-items-center rounded-xl bg-slate-100 text-xl">◫</div>
+                <h2 className="mt-4 font-black">Job chat</h2>
+                <p className="mt-1 text-sm leading-6 text-slate-500">Chat opens once a handyman accepts your request.</p>
               </div>
             )}
+            <section className="rounded-2xl border border-slate-200 bg-white p-6">
+              <p className="text-xs font-bold uppercase tracking-[.12em] text-slate-400">Request progress</p>
+              <ol className="mt-5 space-y-5">
+                {[
+                  ['Request submitted', true],
+                  ['Professional assigned', Boolean(job.handyman)],
+                  ['Work in progress', job.status === 'IN_PROGRESS' || job.status === 'COMPLETED'],
+                  ['Job completed', job.status === 'COMPLETED'],
+                ].map(([label, complete]) => (
+                  <li key={String(label)} className="flex items-center gap-3">
+                    <span className={`grid h-7 w-7 place-items-center rounded-full text-xs font-black ${complete ? 'bg-teal-100 text-teal-700' : 'bg-slate-100 text-slate-400'}`}>{complete ? '✓' : '·'}</span>
+                    <span className={`text-sm font-bold ${complete ? 'text-slate-900' : 'text-slate-400'}`}>{label}</span>
+                  </li>
+                ))}
+              </ol>
+            </section>
           </div>
         </div>
       </div>
-    </div>
+    </main>
   );
 }
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import api from '@/lib/api';
 import { useAuthStore } from '@/lib/store';
@@ -38,15 +38,19 @@ interface Job {
 export default function HandymanJobDetailPage() {
   const router = useRouter();
   const params = useParams();
-  const { user } = useAuthStore();
+  const { user, authReady } = useAuthStore();
   const [job, setJob] = useState<Job | null>(null);
   const [loading, setLoading] = useState(true);
-  const [locationInterval, setLocationInterval] = useState<NodeJS.Timeout | null>(null);
+  const [actionError, setActionError] = useState('');
+  const [actionSuccess, setActionSuccess] = useState('');
+  const [actionLoading, setActionLoading] = useState(false);
   const [extensionPrice, setExtensionPrice] = useState('');
+  const locationInterval = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const jobId = params.id as string;
 
   useEffect(() => {
+    if (!authReady) return;
     if (!user || user.role !== 'HANDYMAN') {
       router.push('/auth/login');
       return;
@@ -67,11 +71,49 @@ export default function HandymanJobDetailPage() {
     return () => {
       socket.off('job-status-changed');
       socket.emit('leave-job', jobId);
-      if (locationInterval) {
-        clearInterval(locationInterval);
+    };
+  }, [authReady, jobId, user?.id, user?.role, router]);
+
+  useEffect(() => {
+    if (
+      job?.handyman?.id !== user?.id ||
+      !job ||
+      !['ACCEPTED', 'IN_PROGRESS'].includes(job.status) ||
+      !navigator.geolocation
+    ) {
+      if (locationInterval.current) {
+        clearInterval(locationInterval.current);
+        locationInterval.current = null;
+      }
+      return;
+    }
+
+    const updateLocation = () => {
+      navigator.geolocation.getCurrentPosition(
+        async (position) => {
+          try {
+            await api.post(`/location/job/${jobId}/update`, {
+              latitude: position.coords.latitude,
+              longitude: position.coords.longitude,
+            });
+          } catch (error) {
+            console.error('Failed to update location:', error);
+          }
+        },
+        (error) => console.error('Geolocation error:', error),
+        { enableHighAccuracy: true, maximumAge: 5000 }
+      );
+    };
+
+    updateLocation();
+    locationInterval.current = setInterval(updateLocation, 10000);
+    return () => {
+      if (locationInterval.current) {
+        clearInterval(locationInterval.current);
+        locationInterval.current = null;
       }
     };
-  }, [jobId, user, router]);
+  }, [job?.id, job?.status, job?.handyman?.id, jobId, user?.id]);
 
   const fetchJob = async () => {
     try {
@@ -85,97 +127,84 @@ export default function HandymanJobDetailPage() {
   };
 
   const acceptJob = async () => {
+    setActionLoading(true);
+    setActionError('');
+    setActionSuccess('');
     try {
-      await api.post(`/jobs/${jobId}/accept`);
-      fetchJob();
-      
-      // Start location tracking
-      startLocationTracking();
+      const response = await api.post(`/jobs/${jobId}/accept`);
+      setJob(response.data);
+      setActionSuccess('Job accepted. Location sharing will start when permitted.');
     } catch (error: any) {
-      alert(error.response?.data?.error || 'Failed to accept job');
+      setActionError(error.response?.data?.error || 'Failed to accept job');
+    } finally {
+      setActionLoading(false);
     }
   };
 
   const rejectJob = async () => {
     if (!confirm('Are you sure you want to reject this job?')) return;
 
+    setActionLoading(true);
+    setActionError('');
     try {
       await api.post(`/jobs/${jobId}/reject`);
       router.push('/handyman/dashboard');
     } catch (error: any) {
-      alert(error.response?.data?.error || 'Failed to reject job');
+      setActionError(error.response?.data?.error || 'Failed to reject job');
+    } finally {
+      setActionLoading(false);
     }
   };
 
   const startJob = async () => {
+    setActionLoading(true);
+    setActionError('');
     try {
-      await api.post(`/jobs/${jobId}/start`);
-      fetchJob();
+      const response = await api.post(`/jobs/${jobId}/start`);
+      setJob(response.data);
+      setActionSuccess('Job started.');
     } catch (error: any) {
-      alert(error.response?.data?.error || 'Failed to start job');
+      setActionError(error.response?.data?.error || 'Failed to start job');
+    } finally {
+      setActionLoading(false);
     }
   };
 
   const completeJob = async () => {
     if (!confirm('Mark this job as completed?')) return;
 
+    setActionLoading(true);
+    setActionError('');
     try {
-      await api.post(`/jobs/${jobId}/complete`);
-      fetchJob();
+      const response = await api.post(`/jobs/${jobId}/complete`);
+      setJob(response.data);
+      setActionSuccess('Job marked as complete.');
     } catch (error: any) {
-      alert(error.response?.data?.error || 'Failed to complete job');
+      setActionError(error.response?.data?.error || 'Failed to complete job');
+    } finally {
+      setActionLoading(false);
     }
   };
 
   const requestExtension = async () => {
     const price = parseFloat(extensionPrice);
     if (isNaN(price) || price <= 0) {
-      alert('Please enter a valid extension price');
+      setActionError('Enter a valid extension amount greater than zero.');
       return;
     }
 
+    setActionLoading(true);
+    setActionError('');
     try {
-      await api.post(`/jobs/${jobId}/request-extension`, { extensionPrice: price });
+      const response = await api.post(`/jobs/${jobId}/request-extension`, { extensionPrice: price });
+      setJob(response.data);
       setExtensionPrice('');
-      fetchJob();
+      setActionSuccess('Price extension sent to the customer for approval.');
     } catch (error: any) {
-      alert(error.response?.data?.error || 'Failed to request extension');
+      setActionError(error.response?.data?.error || 'Failed to request extension');
+    } finally {
+      setActionLoading(false);
     }
-  };
-
-  const startLocationTracking = () => {
-    if (!navigator.geolocation) {
-      alert('Geolocation is not supported by your browser');
-      return;
-    }
-
-    const interval = setInterval(() => {
-      navigator.geolocation.getCurrentPosition(
-        async (position) => {
-          try {
-            await api.post(`/location/job/${jobId}/update`, {
-              latitude: position.coords.latitude,
-              longitude: position.coords.longitude,
-            });
-
-            // Emit to socket
-            const socket = getSocket();
-            socket.emit('location-update', {
-              jobId,
-              latitude: position.coords.latitude,
-              longitude: position.coords.longitude,
-            });
-          } catch (error) {
-            console.error('Failed to update location:', error);
-          }
-        },
-        (error) => {
-          console.error('Geolocation error:', error);
-        }
-      );
-    }, 10000); // Update every 10 seconds
-
-    setLocationInterval(interval);
   };
 
   if (loading) {
@@ -189,125 +218,132 @@ export default function HandymanJobDetailPage() {
   const isMyJob = job.handyman?.id === user?.id;
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <nav className="bg-white shadow-sm">
-        <div className="container mx-auto px-4 py-4">
+    <main className="min-h-screen bg-[#f7f8fa]">
+      <nav className="border-b border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 md:px-8">
           <button
             onClick={() => router.push('/handyman/dashboard')}
-            className="text-primary-600 hover:text-primary-700"
+            className="text-sm font-bold text-slate-600 hover:text-primary-700"
           >
             ← Back to Dashboard
           </button>
+          <span className="font-black">Handy <span className="text-primary-600">/</span> Job #{job.id.slice(-6).toUpperCase()}</span>
+          <span className="rounded-full bg-blue-50 px-3 py-1.5 text-xs font-extrabold text-blue-700">{job.status.replace('_', ' ')}</span>
         </div>
       </nav>
 
-      <div className="container mx-auto px-4 py-8 max-w-6xl">
-        <div className="grid md:grid-cols-2 gap-6">
-          <div>
-            <div className="bg-white p-6 rounded-lg shadow mb-6">
-              <h1 className="text-2xl font-bold mb-4">Job Details</h1>
+      <div className="mx-auto max-w-7xl px-5 py-8 md:px-8">
+        <div className="mb-6">
+          <p className="text-xs font-bold uppercase tracking-[.14em] text-slate-400">Service request</p>
+          <h1 className="mt-2 text-3xl font-black tracking-tight">{job.category.replace('_', ' ')} job</h1>
+        </div>
+        {actionError && <p role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-bold text-red-700">{actionError}</p>}
+        {actionSuccess && <p role="status" className="mb-4 rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 text-sm font-bold text-teal-800">{actionSuccess}</p>}
+        <div className="grid gap-6 lg:grid-cols-[1.1fr_.9fr]">
+          <div className="space-y-6">
+            <section className="rounded-2xl border border-slate-200 bg-white p-5 md:p-6">
+              <h2 className="text-xl font-black">Job details</h2>
               <div className="space-y-2">
-                <p><strong>Description:</strong> {job.description}</p>
-                <p><strong>Category:</strong> {job.category}</p>
-                <p><strong>Status:</strong> <span className="capitalize">{job.status.toLowerCase().replace('_', ' ')}</span></p>
-                <p><strong>Base Price:</strong> ${job.basePrice}</p>
+                <p className="mt-4 leading-7 text-slate-700">{job.description}</p>
+                <p className="text-sm text-slate-500">Base estimate <strong className="text-slate-900">${job.basePrice}</strong></p>
                 {job.extensionPrice && (
-                  <p><strong>Extension Request:</strong> ${job.extensionPrice}</p>
+                  <p className="text-sm text-slate-500">Additional work <strong className="text-slate-900">${job.extensionPrice}</strong></p>
                 )}
                 {job.finalPrice && (
-                  <p><strong>Final Price:</strong> ${job.finalPrice}</p>
+                  <p className="text-sm text-slate-500">Final price <strong className="text-slate-900">${job.finalPrice}</strong></p>
                 )}
                 <div className="mt-4">
-                  <p><strong>Customer:</strong> {job.customer.name}</p>
+                  <p className="font-bold">{job.customer.name}</p>
                   {job.customer.phone && (
-                    <a href={`tel:${job.customer.phone}`} className="text-primary-600 hover:underline">
-                      Call: {job.customer.phone}
+                    <a href={`tel:${job.customer.phone}`} className="mt-1 inline-block text-sm font-bold text-primary-700 hover:underline">
+                      Call customer · {job.customer.phone}
                     </a>
                   )}
                 </div>
-                <p className="mt-2"><strong>Location:</strong> {job.address || `${job.latitude}, ${job.longitude}`}</p>
+                <p className="text-sm text-slate-500">{job.address || `${job.latitude}, ${job.longitude}`}</p>
               </div>
 
               <div className="mt-6 space-y-2">
-                {job.status === 'PENDING' && !isMyJob && (
+                {job.status === 'PENDING' && (!job.handyman || isMyJob) && (
                   <>
-                    <button
-                      onClick={acceptJob}
-                      className="w-full bg-green-600 text-white px-6 py-2 rounded-lg hover:bg-green-700 transition"
-                    >
-                      Accept Job
+                    <button onClick={acceptJob} disabled={actionLoading} className="w-full rounded-xl bg-primary-600 px-6 py-3 font-bold text-white hover:bg-primary-700 disabled:opacity-60">
+                      {actionLoading ? 'Accepting…' : job.handyman ? 'Accept assigned request' : 'Accept job'}
                     </button>
-                    <button
-                      onClick={rejectJob}
-                      className="w-full bg-red-600 text-white px-6 py-2 rounded-lg hover:bg-red-700 transition"
-                    >
-                      Reject Job
-                    </button>
+                    {isMyJob && (
+                      <button onClick={rejectJob} disabled={actionLoading} className="w-full rounded-xl border border-slate-200 px-6 py-3 font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-60">
+                        Decline request
+                      </button>
+                    )}
                   </>
                 )}
 
                 {job.status === 'ACCEPTED' && isMyJob && (
-                  <button
-                    onClick={startJob}
-                    className="w-full bg-primary-600 text-white px-6 py-2 rounded-lg hover:bg-primary-700 transition"
-                  >
-                    Start Job
+                  <button onClick={startJob} disabled={actionLoading} className="w-full rounded-xl bg-primary-600 px-6 py-3 font-bold text-white hover:bg-primary-700 disabled:opacity-60">
+                    {actionLoading ? 'Starting…' : 'Start job'}
                   </button>
                 )}
 
                 {job.status === 'IN_PROGRESS' && isMyJob && (
                   <>
-                    <div className="border-t pt-4 mt-4">
+                    {!job.extensionPrice && (
+                    <div className="mt-4 border-t border-slate-100 pt-4">
                       <label className="block text-sm font-medium mb-2">Request Price Extension</label>
                       <div className="flex gap-2">
                         <input
                           type="number"
+                          min="0.01"
+                          step="0.01"
                           value={extensionPrice}
                           onChange={(e) => setExtensionPrice(e.target.value)}
                           placeholder="Additional amount"
-                          className="flex-1 px-4 py-2 border border-gray-300 rounded-lg"
+                          className="flex-1 rounded-lg border border-slate-200 px-4 py-2.5 focus:border-primary-500 focus:outline-none"
                         />
                         <button
                           onClick={requestExtension}
-                          className="bg-yellow-600 text-white px-4 py-2 rounded-lg hover:bg-yellow-700 transition"
+                          disabled={actionLoading}
+                          className="rounded-lg bg-slate-900 px-4 py-2.5 font-bold text-white disabled:opacity-60"
                         >
-                          Request
+                          {actionLoading ? 'Sending…' : 'Request'}
                         </button>
                       </div>
                     </div>
+                    )}
                     <button
                       onClick={completeJob}
-                      className="w-full bg-green-600 text-white px-6 py-2 rounded-lg hover:bg-green-700 transition mt-4"
+                      disabled={actionLoading || Boolean(job.extensionPrice && !job.finalPrice)}
+                      className="mt-4 w-full rounded-xl bg-teal-700 px-6 py-3 font-bold text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      Complete Job
+                      {job.extensionPrice && !job.finalPrice ? 'Waiting for price approval' : actionLoading ? 'Completing…' : 'Complete job'}
                     </button>
                   </>
                 )}
               </div>
-            </div>
+            </section>
 
-            <div className="bg-white p-6 rounded-lg shadow">
-              <h2 className="text-xl font-bold mb-4">Location</h2>
+            <section className="rounded-2xl border border-slate-200 bg-white p-5 md:p-6">
+              <h2 className="mb-4 text-xl font-black">Job location</h2>
               <Map
                 center={{ lat: job.latitude, lng: job.longitude }}
                 markers={[{ lat: job.latitude, lng: job.longitude, label: 'J' }]}
                 height="300px"
               />
-            </div>
+            </section>
           </div>
 
-          <div>
+          <div className="space-y-6">
             {isMyJob && (job.status === 'ACCEPTED' || job.status === 'IN_PROGRESS') ? (
               <Chat jobId={jobId} />
             ) : (
-              <div className="bg-white p-6 rounded-lg shadow">
-                <p className="text-gray-600">Chat will be available once you accept the job.</p>
+              <div className="rounded-2xl border border-slate-200 bg-white p-6">
+                <div className="grid h-11 w-11 place-items-center rounded-xl bg-slate-100 text-xl">◫</div>
+                <h2 className="mt-4 font-black">Job chat</h2>
+                <p className="mt-1 text-sm leading-6 text-slate-500">Chat opens after you accept the job.</p>
               </div>
             )}
           </div>
         </div>
       </div>
-    </div>
+    </main>
   );
 }
 

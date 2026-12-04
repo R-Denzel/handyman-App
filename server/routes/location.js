@@ -10,7 +10,14 @@ router.post('/job/:jobId/update', authenticate, authorize('HANDYMAN'), async (re
     const { jobId } = req.params;
     const { latitude, longitude } = req.body;
 
-    if (!latitude || !longitude) {
+    if (
+      !Number.isFinite(latitude) ||
+      !Number.isFinite(longitude) ||
+      latitude < -90 ||
+      latitude > 90 ||
+      longitude < -180 ||
+      longitude > 180
+    ) {
       return res.status(400).json({ error: 'Missing coordinates' });
     }
 
@@ -36,6 +43,7 @@ router.post('/job/:jobId/update', authenticate, authorize('HANDYMAN'), async (re
       },
     });
 
+    req.app.get('io')?.to(`job:${jobId}`).emit('location-updated', locationUpdate);
     res.json(locationUpdate);
   } catch (error) {
     console.error('Location update error:', error);

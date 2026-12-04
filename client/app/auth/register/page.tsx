@@ -34,26 +34,45 @@ export default function RegisterPage() {
         router.push('/handyman/dashboard');
       }
     } catch (err: any) {
-      setError(err.response?.data?.error || 'Registration failed');
+      if (err.code === 'ERR_NETWORK') {
+        setError('Cannot reach the Handy server. Please make sure the app backend is running.');
+      } else {
+        setError(err.response?.data?.error || 'Registration failed');
+      }
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center px-4 py-8">
-      <div className="bg-white p-8 rounded-lg shadow-lg w-full max-w-md">
-        <h1 className="text-3xl font-bold text-center mb-6">Sign Up</h1>
+    <main className="grid min-h-screen bg-[#fbfaf7] lg:grid-cols-[1fr_1fr]">
+      <section className="hidden lg:flex flex-col justify-between bg-slate-950 p-12 text-white">
+        <Link href="/" className="flex items-center gap-3">
+          <div className="grid h-10 w-10 place-items-center rounded-xl bg-primary-600 text-xl font-black">H</div>
+          <span className="text-xl font-extrabold">Handy</span>
+        </Link>
+        <div className="max-w-lg">
+          <p className="text-sm font-bold uppercase tracking-[.18em] text-teal-300">Join the network</p>
+          <h2 className="mt-4 text-5xl font-black leading-tight">One account. Two ways to get things done.</h2>
+        </div>
+        <p className="text-sm text-slate-400">Request trusted help or grow your local service business.</p>
+      </section>
+      <section className="flex items-center justify-center px-5 py-10">
+      <div className="w-full max-w-md rounded-[24px] border border-slate-100 bg-white p-7 shadow-[0_24px_70px_rgba(15,23,42,.08)] sm:p-9">
+        <div className="mb-8">
+          <p className="text-sm font-bold text-primary-600">Create your account</p>
+          <h1 className="mt-1 text-3xl font-black tracking-tight">Join Handy</h1>
+        </div>
 
         {error && (
-          <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded mb-4">
+          <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
             {error}
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label htmlFor="name" className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor="name" className="mb-2 block text-sm font-bold text-slate-700">
               Name
             </label>
             <input
@@ -62,12 +81,12 @@ export default function RegisterPage() {
               required
               value={formData.name}
               onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+              className="w-full rounded-xl border border-slate-200 px-4 py-3 focus:border-primary-500 focus:outline-none"
             />
           </div>
 
           <div>
-            <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor="email" className="mb-2 block text-sm font-bold text-slate-700">
               Email
             </label>
             <input
@@ -76,26 +95,27 @@ export default function RegisterPage() {
               required
               value={formData.email}
               onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+              className="w-full rounded-xl border border-slate-200 px-4 py-3 focus:border-primary-500 focus:outline-none"
             />
           </div>
 
           <div>
-            <label htmlFor="password" className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor="password" className="mb-2 block text-sm font-bold text-slate-700">
               Password
             </label>
             <input
               type="password"
               id="password"
               required
+              minLength={8}
               value={formData.password}
               onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+              className="w-full rounded-xl border border-slate-200 px-4 py-3 focus:border-primary-500 focus:outline-none"
             />
           </div>
 
           <div>
-            <label htmlFor="phone" className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor="phone" className="mb-2 block text-sm font-bold text-slate-700">
               Phone (Optional)
             </label>
             <input
@@ -103,19 +123,19 @@ export default function RegisterPage() {
               id="phone"
               value={formData.phone}
               onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+              className="w-full rounded-xl border border-slate-200 px-4 py-3 focus:border-primary-500 focus:outline-none"
             />
           </div>
 
           <div>
-            <label htmlFor="role" className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor="role" className="mb-2 block text-sm font-bold text-slate-700">
               I am a
             </label>
             <select
               id="role"
               value={formData.role}
               onChange={(e) => setFormData({ ...formData, role: e.target.value as 'CUSTOMER' | 'HANDYMAN' })}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+              className="w-full rounded-xl border border-slate-200 px-4 py-3 focus:border-primary-500 focus:outline-none"
             >
               <option value="CUSTOMER">Customer</option>
               <option value="HANDYMAN">Handyman</option>
@@ -125,7 +145,7 @@ export default function RegisterPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full bg-primary-600 text-white py-2 rounded-lg font-semibold hover:bg-primary-700 transition disabled:opacity-50"
+            className="w-full rounded-xl bg-primary-600 py-3 font-extrabold text-white hover:bg-primary-700 transition disabled:opacity-50"
           >
             {loading ? 'Creating account...' : 'Sign Up'}
           </button>
@@ -138,7 +158,8 @@ export default function RegisterPage() {
           </Link>
         </p>
       </div>
-    </div>
+      </section>
+    </main>
   );
 }
 

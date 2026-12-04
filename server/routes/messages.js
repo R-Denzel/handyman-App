@@ -18,7 +18,10 @@ router.get('/job/:jobId', authenticate, async (req, res) => {
       return res.status(404).json({ error: 'Job not found' });
     }
 
-    if (job.customerId !== req.user.id && job.handymanId !== req.user.id) {
+    if (
+      (job.customerId !== req.user.id && job.handymanId !== req.user.id) ||
+      !['ACCEPTED', 'IN_PROGRESS'].includes(job.status)
+    ) {
       return res.status(403).json({ error: 'Access denied' });
     }
 
@@ -48,8 +51,11 @@ router.post('/', authenticate, async (req, res) => {
   try {
     const { jobId, content, type = 'TEXT' } = req.body;
 
-    if (!jobId || !content) {
+    if (typeof jobId !== 'string' || typeof content !== 'string' || !content.trim()) {
       return res.status(400).json({ error: 'Missing required fields' });
+    }
+    if (content.trim().length > 4000) {
+      return res.status(400).json({ error: 'Messages must be 4,000 characters or fewer' });
     }
 
     // Verify user has access to this job
@@ -61,7 +67,10 @@ router.post('/', authenticate, async (req, res) => {
       return res.status(404).json({ error: 'Job not found' });
     }
 
-    if (job.customerId !== req.user.id && job.handymanId !== req.user.id) {
+    if (
+      (job.customerId !== req.user.id && job.handymanId !== req.user.id) ||
+      !['ACCEPTED', 'IN_PROGRESS'].includes(job.status)
+    ) {
       return res.status(403).json({ error: 'Access denied' });
     }
 
@@ -69,7 +78,7 @@ router.post('/', authenticate, async (req, res) => {
       data: {
         jobId,
         senderId: req.user.id,
-        content,
+        content: content.trim(),
         type,
       },
       include: {
@@ -83,6 +92,10 @@ router.post('/', authenticate, async (req, res) => {
       },
     });
 
+    req.app.get('io')
+      ?.to(`job:${jobId}`)
+      .except(`user:${req.user.id}`)
+      .emit('message', message);
     res.status(201).json(message);
   } catch (error) {
     console.error('Send message error:', error);

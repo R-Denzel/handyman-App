@@ -1,18 +1,42 @@
 import express from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
+import { createHash, randomBytes } from 'crypto';
+import { rateLimit } from 'express-rate-limit';
 import prisma from '../config/database.js';
 import { authenticate } from '../middleware/auth.js';
+import { isEmailConfigured, sendPasswordResetEmail } from '../services/emailService.js';
 
 const router = express.Router();
+const passwordResetLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+const passwordResetMessage = 'If an account exists for that email, a reset link has been sent.';
 
 // Register
 router.post('/register', async (req, res) => {
   try {
-    const { email, password, name, phone, role, latitude, longitude, address } = req.body;
+    const { password, phone, role, latitude, longitude, address } = req.body;
+    const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
 
     if (!email || !password || !name || !role) {
       return res.status(400).json({ error: 'Missing required fields' });
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ error: 'Enter a valid email address' });
+    }
+
+    if (typeof password !== 'string' || password.length < 8) {
+      return res.status(400).json({ error: 'Password must be at least 8 characters long' });
+    }
+
+    if (name.length > 100) {
+      return res.status(400).json({ error: 'Name must be 100 characters or fewer' });
     }
 
     if (!['CUSTOMER', 'HANDYMAN'].includes(role)) {
@@ -73,7 +97,8 @@ router.post('/register', async (req, res) => {
 // Login
 router.post('/login', async (req, res) => {
   try {
-    const { email, password } = req.body;
+    const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const { password } = req.body;
 
     if (!email || !password) {
       return res.status(400).json({ error: 'Email and password required' });
@@ -111,6 +136,116 @@ router.post('/login', async (req, res) => {
   } catch (error) {
     console.error('Login error:', error);
     res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+router.post('/password-reset/request', passwordResetLimiter, async (req, res) => {
+  if (!isEmailConfigured()) {
+    return res.status(503).json({ error: 'Password reset email is not configured on this server.' });
+  }
+
+  const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.json({ message: passwordResetMessage });
+  }
+
+  try {
+    const user = await prisma.user.findUnique({
+      where: { email },
+      select: { id: true, name: true, email: true },
+    });
+
+    if (!user) {
+      return res.json({ message: passwordResetMessage });
+    }
+
+    const recentTokenCount = await prisma.passwordResetToken.count({
+      where: {
+        userId: user.id,
+        createdAt: { gte: new Date(Date.now() - 60 * 60 * 1000) },
+      },
+    });
+
+    if (recentTokenCount >= 3) {
+      return res.json({ message: passwordResetMessage });
+    }
+
+    await prisma.passwordResetToken.deleteMany({
+      where: { userId: user.id, expiresAt: { lte: new Date() } },
+    });
+
+    const token = randomBytes(32).toString('hex');
+    const tokenHash = createHash('sha256').update(token).digest('hex');
+    await prisma.passwordResetToken.create({
+      data: {
+        userId: user.id,
+        tokenHash,
+        expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+      },
+    });
+
+    try {
+      await sendPasswordResetEmail(user, token);
+    } catch (error) {
+      await prisma.passwordResetToken.deleteMany({ where: { tokenHash } });
+      throw error;
+    }
+    return res.json({ message: passwordResetMessage });
+  } catch (error) {
+    console.error('Password reset request failed:', error);
+    return res.status(503).json({ error: 'Unable to send a password reset email right now.' });
+  }
+});
+
+router.post('/password-reset/confirm', passwordResetLimiter, async (req, res) => {
+  const { token, password } = req.body;
+
+  if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token) || typeof password !== 'string' || password.length < 8) {
+    return res.status(400).json({ error: 'A valid reset link and a password of at least 8 characters are required.' });
+  }
+
+  try {
+    const passwordHash = await bcrypt.hash(password, 10);
+    const tokenHash = createHash('sha256').update(token).digest('hex');
+    const now = new Date();
+
+    const reset = await prisma.$transaction(async (transaction) => {
+      const resetToken = await transaction.passwordResetToken.findUnique({
+        where: { tokenHash },
+        select: { id: true, userId: true, expiresAt: true },
+      });
+
+      if (!resetToken || resetToken.expiresAt <= now) {
+        return false;
+      }
+
+      const consumedToken = await transaction.passwordResetToken.deleteMany({
+        where: { id: resetToken.id, expiresAt: { gt: now } },
+      });
+
+      if (consumedToken.count !== 1) {
+        return false;
+      }
+
+      await transaction.user.update({
+        where: { id: resetToken.userId },
+        data: { password: passwordHash },
+      });
+      await transaction.passwordResetToken.deleteMany({
+        where: { userId: resetToken.userId },
+      });
+
+      return true;
+    });
+
+    if (!reset) {
+      return res.status(400).json({ error: 'This reset link is invalid or has expired.' });
+    }
+
+    return res.json({ message: 'Your password has been reset. You can now log in.' });
+  } catch (error) {
+    console.error('Password reset confirmation failed:', error);
+    return res.status(500).json({ error: 'Unable to reset the password right now.' });
   }
 });
 

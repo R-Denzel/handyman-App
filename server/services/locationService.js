@@ -46,7 +46,6 @@ export async function findNearbyHandymen(
     select: {
       id: true,
       name: true,
-      email: true,
       phone: true,
       avatar: true,
       bio: true,

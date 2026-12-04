@@ -134,6 +134,13 @@ OPENAI_API_KEY="sk-your-openai-api-key-here"
 PORT=5000
 NODE_ENV=development
 CORS_ORIGIN="http://localhost:3000"
+CLIENT_URL="http://localhost:3000"
+SMTP_HOST="smtp.example.com"
+SMTP_PORT=587
+SMTP_SECURE=false
+SMTP_USER="your-smtp-username"
+SMTP_PASS="your-smtp-password"
+SMTP_FROM="Handy <no-reply@example.com>"
 ```
 
 **Important**: Replace these values:
@@ -141,6 +148,7 @@ CORS_ORIGIN="http://localhost:3000"
 - `postgres` → Your PostgreSQL username (if different)
 - `your-super-secret-jwt-key...` → Generate a random secret key (see below)
 - `sk-your-openai-api-key-here` → Your OpenAI API key from https://platform.openai.com/api-keys
+- SMTP values → Your email provider's SMTP settings. Password reset emails won't send until these are configured.
 
 ### 3.3 Generate JWT Secret (Optional but Recommended)
 

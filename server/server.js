@@ -1,16 +1,15 @@
+import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
-import dotenv from 'dotenv';
 import { createServer } from 'http';
 import { Server } from 'socket.io';
+import jwt from 'jsonwebtoken';
 import authRoutes from './routes/auth.js';
 import jobRoutes from './routes/jobs.js';
 import messageRoutes from './routes/messages.js';
 import handymanRoutes from './routes/handymen.js';
 import locationRoutes from './routes/location.js';
 import prisma from './config/database.js';
-
-dotenv.config();
 
 const app = express();
 const httpServer = createServer(app);
@@ -20,6 +19,7 @@ const io = new Server(httpServer, {
     methods: ['GET', 'POST'],
   },
 });
+app.set('io', io);
 
 // Middleware
 app.use(cors({
@@ -41,35 +41,44 @@ app.get('/api/health', (req, res) => {
   res.json({ status: 'ok' });
 });
 
-// Socket.IO connection handling
+io.use((socket, next) => {
+  try {
+    const token = socket.handshake.auth?.token;
+    if (!token) {
+      return next(new Error('Authentication required'));
+    }
+
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    socket.data.userId = decoded.userId;
+    next();
+  } catch {
+    next(new Error('Invalid token'));
+  }
+});
+
 io.on('connection', (socket) => {
   console.log('Client connected:', socket.id);
+  socket.join(`user:${socket.data.userId}`);
 
-  // Join job room
-  socket.on('join-job', (jobId) => {
-    socket.join(`job:${jobId}`);
-    console.log(`Socket ${socket.id} joined job:${jobId}`);
+  socket.on('join-job', async (jobId) => {
+    if (typeof jobId !== 'string') return;
+    try {
+      const job = await prisma.job.findUnique({
+        where: { id: jobId },
+        select: { customerId: true, handymanId: true },
+      });
+      if (job && (job.customerId === socket.data.userId || job.handymanId === socket.data.userId)) {
+        socket.join(`job:${jobId}`);
+      }
+    } catch (error) {
+      console.error('Socket job-room authorization failed:', error);
+    }
   });
 
   // Leave job room
   socket.on('leave-job', (jobId) => {
     socket.leave(`job:${jobId}`);
     console.log(`Socket ${socket.id} left job:${jobId}`);
-  });
-
-  // Handle new message
-  socket.on('new-message', (data) => {
-    socket.to(`job:${data.jobId}`).emit('message', data);
-  });
-
-  // Handle job status update
-  socket.on('job-status-update', (data) => {
-    socket.to(`job:${data.jobId}`).emit('job-status-changed', data);
-  });
-
-  // Handle location update
-  socket.on('location-update', (data) => {
-    socket.to(`job:${data.jobId}`).emit('location-updated', data);
   });
 
   socket.on('disconnect', () => {

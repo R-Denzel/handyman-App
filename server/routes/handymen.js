@@ -14,7 +14,6 @@ router.get('/:id', async (req, res) => {
       select: {
         id: true,
         name: true,
-        email: true,
         phone: true,
         avatar: true,
         bio: true,
@@ -48,11 +47,61 @@ router.put('/:id', authenticate, authorize('HANDYMAN'), async (req, res) => {
       return res.status(403).json({ error: 'Access denied' });
     }
 
-    const { bio, serviceCategories, isAvailable, latitude, longitude, address } = req.body;
+    const {
+      name,
+      phone,
+      bio,
+      serviceCategories,
+      isAvailable,
+      latitude,
+      longitude,
+      address,
+    } = req.body;
+
+    const validCategories = [
+      'PLUMBING',
+      'ELECTRICAL',
+      'CARPENTRY',
+      'PAINTING',
+      'APPLIANCE_REPAIR',
+      'HVAC',
+      'GENERAL',
+    ];
+    if (
+      serviceCategories !== undefined &&
+      (!Array.isArray(serviceCategories) || serviceCategories.some((category) => !validCategories.includes(category)))
+    ) {
+      return res.status(400).json({ error: 'Select valid service categories' });
+    }
+
+    if (isAvailable !== undefined && typeof isAvailable !== 'boolean') {
+      return res.status(400).json({ error: 'Availability must be a boolean value' });
+    }
+
+    if (name !== undefined && (typeof name !== 'string' || !name.trim())) {
+      return res.status(400).json({ error: 'Name cannot be empty' });
+    }
+
+    if (phone !== undefined && phone !== null && typeof phone !== 'string') {
+      return res.status(400).json({ error: 'Enter a valid phone number' });
+    }
+
+    if (bio !== undefined && (typeof bio !== 'string' || bio.length > 1000)) {
+      return res.status(400).json({ error: 'Bio must be 1,000 characters or fewer' });
+    }
+
+    if (
+      (latitude !== undefined && latitude !== null && (!Number.isFinite(latitude) || latitude < -90 || latitude > 90)) ||
+      (longitude !== undefined && longitude !== null && (!Number.isFinite(longitude) || longitude < -180 || longitude > 180))
+    ) {
+      return res.status(400).json({ error: 'Enter valid coordinates' });
+    }
 
     const updatedHandyman = await prisma.user.update({
       where: { id },
       data: {
+        name: typeof name === 'string' ? name.trim() : undefined,
+        phone: typeof phone === 'string' ? phone.trim() : phone,
         bio,
         serviceCategories,
         isAvailable,

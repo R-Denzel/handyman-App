@@ -1,7 +1,7 @@
 import express from 'express';
 import prisma from '../config/database.js';
 import { authenticate, authorize } from '../middleware/auth.js';
-import { findNearbyHandymen } from '../services/locationService.js';
+import { calculateDistance, findNearbyHandymen } from '../services/locationService.js';
 import { categorizeIssue } from '../services/aiService.js';
 
 const router = express.Router();
@@ -17,13 +17,29 @@ const SERVICE_MIN_PRICES = {
   GENERAL: 35,
 };
 
+function emitJobUpdate(req, job) {
+  req.app.get('io')?.to(`job:${job.id}`).emit('job-status-changed', job);
+}
+
 // Create job request
 router.post('/', authenticate, authorize('CUSTOMER'), async (req, res) => {
   try {
     const { description, latitude, longitude, address } = req.body;
 
-    if (!description || !latitude || !longitude) {
+    if (
+      typeof description !== 'string' ||
+      !description.trim() ||
+      !Number.isFinite(latitude) ||
+      !Number.isFinite(longitude) ||
+      latitude < -90 ||
+      latitude > 90 ||
+      longitude < -180 ||
+      longitude > 180
+    ) {
       return res.status(400).json({ error: 'Missing required fields' });
+    }
+    if (address !== undefined && typeof address !== 'string') {
+      return res.status(400).json({ error: 'Address must be text' });
     }
 
     // Categorize issue using AI
@@ -34,11 +50,11 @@ router.post('/', authenticate, authorize('CUSTOMER'), async (req, res) => {
     const job = await prisma.job.create({
       data: {
         customerId: req.user.id,
-        description,
+        description: description.trim(),
         category,
         latitude,
         longitude,
-        address: address || '',
+        address: address?.trim() || '',
         basePrice,
         status: 'PENDING',
       },
@@ -54,6 +70,15 @@ router.post('/', authenticate, authorize('CUSTOMER'), async (req, res) => {
         },
       },
     });
+
+    findNearbyHandymen(prisma, job.latitude, job.longitude, job.category, 10)
+      .then((handymen) => {
+        const io = req.app.get('io');
+        handymen.forEach((handyman) => {
+          io?.to(`user:${handyman.id}`).emit('job-available', job);
+        });
+      })
+      .catch((error) => console.error('Job availability notification failed:', error));
 
     res.status(201).json(job);
   } catch (error) {
@@ -75,7 +100,7 @@ router.get('/:jobId/handymen', authenticate, async (req, res) => {
       return res.status(404).json({ error: 'Job not found' });
     }
 
-    if (job.customerId !== req.user.id && job.handymanId !== req.user.id) {
+    if (job.customerId !== req.user.id) {
       return res.status(403).json({ error: 'Access denied' });
     }
 
@@ -91,6 +116,97 @@ router.get('/:jobId/handymen', authenticate, async (req, res) => {
     res.json(handymen);
   } catch (error) {
     console.error('Get handymen error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// Assign a nearby handyman to a pending job.
+router.post('/:jobId/assign', authenticate, authorize('CUSTOMER'), async (req, res) => {
+  try {
+    const { jobId } = req.params;
+    const { handymanId } = req.body;
+    const job = await prisma.job.findUnique({ where: { id: jobId } });
+
+    if (!job) {
+      return res.status(404).json({ error: 'Job not found' });
+    }
+
+    if (job.customerId !== req.user.id) {
+      return res.status(403).json({ error: 'Access denied' });
+    }
+
+    if (job.status !== 'PENDING' || job.handymanId) {
+      return res.status(409).json({ error: 'This job is no longer available for assignment' });
+    }
+
+    const nearbyHandymen = await findNearbyHandymen(
+      prisma,
+      job.latitude,
+      job.longitude,
+      job.category,
+      10
+    );
+    if (!nearbyHandymen.some((handyman) => handyman.id === handymanId)) {
+      return res.status(404).json({ error: 'This handyman is unavailable or does not provide this service' });
+    }
+
+    const assignment = await prisma.job.updateMany({
+      where: { id: jobId, customerId: req.user.id, status: 'PENDING', handymanId: null },
+      data: { handymanId },
+    });
+
+    if (assignment.count === 0) {
+      return res.status(409).json({ error: 'This job has already been assigned' });
+    }
+
+    const updatedJob = await prisma.job.findUnique({
+      where: { id: jobId },
+      include: {
+        customer: { select: { id: true, name: true, phone: true, avatar: true } },
+        handyman: { select: { id: true, name: true, phone: true, avatar: true } },
+      },
+    });
+
+    emitJobUpdate(req, updatedJob);
+    req.app.get('io')?.to(`user:${handymanId}`).emit('job-assigned', updatedJob);
+    res.json(updatedJob);
+  } catch (error) {
+    console.error('Assign handyman error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+router.post('/:jobId/cancel', authenticate, authorize('CUSTOMER'), async (req, res) => {
+  try {
+    const { jobId } = req.params;
+    const updated = await prisma.job.updateMany({
+      where: {
+        id: jobId,
+        customerId: req.user.id,
+        status: 'PENDING',
+      },
+      data: { status: 'CANCELLED' },
+    });
+
+    if (updated.count === 0) {
+      const job = await prisma.job.findUnique({ where: { id: jobId } });
+      if (!job) return res.status(404).json({ error: 'Job not found' });
+      if (job.customerId !== req.user.id) return res.status(403).json({ error: 'Access denied' });
+      return res.status(409).json({ error: 'Only pending jobs can be cancelled' });
+    }
+
+    const job = await prisma.job.findUnique({
+      where: { id: jobId },
+      include: {
+        customer: { select: { id: true, name: true, phone: true, avatar: true } },
+        handyman: { select: { id: true, name: true, phone: true, avatar: true } },
+      },
+    });
+
+    emitJobUpdate(req, job);
+    res.json(job);
+  } catch (error) {
+    console.error('Cancel job error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
 });
@@ -112,18 +228,29 @@ router.post('/:jobId/accept', authenticate, authorize('HANDYMAN'), async (req, r
       return res.status(400).json({ error: 'Job is not available' });
     }
 
-    if (job.handymanId) {
-      return res.status(400).json({ error: 'Job already accepted' });
+    if (!req.user.isAvailable || !req.user.serviceCategories.includes(job.category)) {
+      return res.status(403).json({ error: 'Update your availability and services before accepting this job' });
     }
 
-    // Update job
-    const updatedJob = await prisma.job.update({
-      where: { id: jobId },
+    if (job.handymanId && job.handymanId !== req.user.id) {
+      return res.status(409).json({ error: 'Job is assigned to another handyman' });
+    }
+
+    const accepted = await prisma.job.updateMany({
+      where: { id: jobId, status: 'PENDING', OR: [{ handymanId: null }, { handymanId: req.user.id }] },
       data: {
         handymanId: req.user.id,
         status: 'ACCEPTED',
         acceptedAt: new Date(),
       },
+    });
+
+    if (accepted.count === 0) {
+      return res.status(409).json({ error: 'Job is no longer available' });
+    }
+
+    const updatedJob = await prisma.job.findUnique({
+      where: { id: jobId },
       include: {
         customer: {
           select: {
@@ -146,6 +273,7 @@ router.post('/:jobId/accept', authenticate, authorize('HANDYMAN'), async (req, r
       },
     });
 
+    emitJobUpdate(req, updatedJob);
     res.json(updatedJob);
   } catch (error) {
     console.error('Accept job error:', error);
@@ -166,20 +294,31 @@ router.post('/:jobId/reject', authenticate, authorize('HANDYMAN'), async (req, r
       return res.status(404).json({ error: 'Job not found' });
     }
 
-    if (job.handymanId !== req.user.id) {
+    if (job.handymanId !== req.user.id || job.status !== 'PENDING') {
       return res.status(403).json({ error: 'Access denied' });
     }
 
-    // Update job status
-    await prisma.job.update({
-      where: { id: jobId },
+    const released = await prisma.job.updateMany({
+      where: { id: jobId, handymanId: req.user.id, status: 'PENDING' },
       data: {
-        status: 'REJECTED',
+        status: 'PENDING',
         handymanId: null,
       },
     });
 
-    res.json({ message: 'Job rejected' });
+    if (released.count === 0) {
+      return res.status(409).json({ error: 'Job is no longer assigned to you' });
+    }
+
+    const updatedJob = await prisma.job.findUnique({
+      where: { id: jobId },
+      include: {
+        customer: { select: { id: true, name: true, phone: true, avatar: true } },
+        handyman: { select: { id: true, name: true, phone: true, avatar: true } },
+      },
+    });
+    emitJobUpdate(req, updatedJob);
+    res.json(updatedJob);
   } catch (error) {
     console.error('Reject job error:', error);
     res.status(500).json({ error: 'Internal server error' });
@@ -231,6 +370,7 @@ router.post('/:jobId/start', authenticate, authorize('HANDYMAN'), async (req, re
       },
     });
 
+    emitJobUpdate(req, updatedJob);
     res.json(updatedJob);
   } catch (error) {
     console.error('Start job error:', error);
@@ -244,7 +384,7 @@ router.post('/:jobId/request-extension', authenticate, authorize('HANDYMAN'), as
     const { jobId } = req.params;
     const { extensionPrice } = req.body;
 
-    if (!extensionPrice || extensionPrice <= 0) {
+    if (!Number.isFinite(extensionPrice) || extensionPrice <= 0) {
       return res.status(400).json({ error: 'Invalid extension price' });
     }
 
@@ -254,6 +394,10 @@ router.post('/:jobId/request-extension', authenticate, authorize('HANDYMAN'), as
 
     if (!job || job.handymanId !== req.user.id) {
       return res.status(403).json({ error: 'Access denied' });
+    }
+
+    if (job.status !== 'IN_PROGRESS' || job.finalPrice !== null) {
+      return res.status(400).json({ error: 'A price extension cannot be requested for this job' });
     }
 
     const updatedJob = await prisma.job.update({
@@ -283,6 +427,7 @@ router.post('/:jobId/request-extension', authenticate, authorize('HANDYMAN'), as
       },
     });
 
+    emitJobUpdate(req, updatedJob);
     res.json(updatedJob);
   } catch (error) {
     console.error('Request extension error:', error);
@@ -303,7 +448,7 @@ router.post('/:jobId/approve-extension', authenticate, authorize('CUSTOMER'), as
       return res.status(403).json({ error: 'Access denied' });
     }
 
-    if (!job.extensionPrice) {
+    if (!job.extensionPrice || job.status !== 'IN_PROGRESS' || job.finalPrice !== null) {
       return res.status(400).json({ error: 'No extension requested' });
     }
 
@@ -336,6 +481,7 @@ router.post('/:jobId/approve-extension', authenticate, authorize('CUSTOMER'), as
       },
     });
 
+    emitJobUpdate(req, updatedJob);
     res.json(updatedJob);
   } catch (error) {
     console.error('Approve extension error:', error);
@@ -354,6 +500,10 @@ router.post('/:jobId/complete', authenticate, authorize('HANDYMAN'), async (req,
 
     if (!job || job.handymanId !== req.user.id) {
       return res.status(403).json({ error: 'Access denied' });
+    }
+
+    if (job.status !== 'IN_PROGRESS') {
+      return res.status(400).json({ error: 'Job must be in progress before it can be completed' });
     }
 
     const finalPrice = job.finalPrice || job.basePrice;
@@ -395,6 +545,7 @@ router.post('/:jobId/complete', authenticate, authorize('HANDYMAN'), async (req,
       },
     });
 
+    emitJobUpdate(req, updatedJob);
     res.json(updatedJob);
   } catch (error) {
     console.error('Complete job error:', error);
@@ -406,12 +557,20 @@ router.post('/:jobId/complete', authenticate, authorize('HANDYMAN'), async (req,
 router.get('/', authenticate, async (req, res) => {
   try {
     const { status } = req.query;
-    const where = {
-      OR: [
-        { customerId: req.user.id },
-        { handymanId: req.user.id },
-      ],
-    };
+    const validStatuses = ['PENDING', 'ACCEPTED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED', 'REJECTED'];
+    if (status && (typeof status !== 'string' || !validStatuses.includes(status))) {
+      return res.status(400).json({ error: 'Invalid job status filter' });
+    }
+    const availableJobWhere = req.user.isAvailable && req.user.serviceCategories.length > 0
+      ? {
+          status: 'PENDING',
+          handymanId: null,
+          category: { in: req.user.serviceCategories },
+        }
+      : { id: '__no_available_jobs__' };
+    const where = req.user.role === 'CUSTOMER'
+      ? { customerId: req.user.id }
+      : { OR: [{ handymanId: req.user.id }, availableJobWhere] };
 
     if (status) {
       where.status = status;
@@ -442,7 +601,24 @@ router.get('/', authenticate, async (req, res) => {
       orderBy: { createdAt: 'desc' },
     });
 
-    res.json(jobs);
+    const nearbyJobs = req.user.role === 'HANDYMAN' &&
+      Number.isFinite(req.user.latitude) &&
+      Number.isFinite(req.user.longitude)
+      ? jobs.filter((job) =>
+          job.handymanId === req.user.id ||
+          calculateDistance(req.user.latitude, req.user.longitude, job.latitude, job.longitude) <= 10
+        ).map((job) => ({
+          ...job,
+          distance: calculateDistance(
+            req.user.latitude,
+            req.user.longitude,
+            job.latitude,
+            job.longitude
+          ),
+        }))
+      : jobs;
+
+    res.json(nearbyJobs);
   } catch (error) {
     console.error('Get jobs error:', error);
     res.status(500).json({ error: 'Internal server error' });
@@ -482,7 +658,9 @@ router.get('/:jobId', authenticate, async (req, res) => {
       return res.status(404).json({ error: 'Job not found' });
     }
 
-    if (job.customerId !== req.user.id && job.handymanId !== req.user.id) {
+    const isAvailableForHandyman = req.user.role === 'HANDYMAN' && job.status === 'PENDING' &&
+      (!job.handymanId || job.handymanId === req.user.id);
+    if (job.customerId !== req.user.id && job.handymanId !== req.user.id && !isAvailableForHandyman) {
       return res.status(403).json({ error: 'Access denied' });
     }
 

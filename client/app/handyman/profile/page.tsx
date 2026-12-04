@@ -17,13 +17,15 @@ const SERVICE_CATEGORIES = [
 
 export default function HandymanProfilePage() {
   const router = useRouter();
-  const { user, updateUser } = useAuthStore();
+  const { user, updateUser, authReady } = useAuthStore();
   const [formData, setFormData] = useState({
+    name: user?.name || '',
+    phone: user?.phone || '',
     bio: user?.bio || '',
     serviceCategories: user?.serviceCategories || [],
     isAvailable: user?.isAvailable ?? true,
-    latitude: user?.latitude || 0,
-    longitude: user?.longitude || 0,
+    latitude: user?.latitude ?? null,
+    longitude: user?.longitude ?? null,
     address: user?.address || '',
   });
   const [loading, setLoading] = useState(false);
@@ -31,6 +33,7 @@ export default function HandymanProfilePage() {
   const [success, setSuccess] = useState('');
 
   useEffect(() => {
+    if (!authReady) return;
     if (!user || user.role !== 'HANDYMAN') {
       router.push('/auth/login');
       return;
@@ -51,7 +54,22 @@ export default function HandymanProfilePage() {
         }
       );
     }
-  }, [user, router]);
+  }, [authReady, user?.id, router]);
+
+  useEffect(() => {
+    if (!user) return;
+    setFormData((previous) => ({
+      ...previous,
+      name: user.name,
+      phone: user.phone || '',
+      bio: user.bio || '',
+      serviceCategories: user.serviceCategories || [],
+      isAvailable: user.isAvailable ?? true,
+      latitude: user.latitude ?? null,
+      longitude: user.longitude ?? null,
+      address: user.address || '',
+    }));
+  }, [user]);
 
   const toggleCategory = (category: string) => {
     setFormData(prev => ({
@@ -80,20 +98,22 @@ export default function HandymanProfilePage() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <nav className="bg-white shadow-sm">
-        <div className="container mx-auto px-4 py-4">
+    <main className="min-h-screen bg-[#f7f8fa]">
+      <nav className="border-b border-slate-200 bg-white">
+        <div className="mx-auto max-w-5xl px-5 py-4">
           <button
             onClick={() => router.push('/handyman/dashboard')}
-            className="text-primary-600 hover:text-primary-700"
+            className="text-sm font-bold text-slate-600 hover:text-primary-700"
           >
             ← Back to Dashboard
           </button>
         </div>
       </nav>
 
-      <div className="container mx-auto px-4 py-8 max-w-2xl">
-        <h1 className="text-3xl font-bold mb-6">Edit Profile</h1>
+      <div className="mx-auto max-w-3xl px-5 py-8">
+        <p className="text-xs font-bold uppercase tracking-[.14em] text-primary-700">Professional profile</p>
+        <h1 className="mt-2 text-3xl font-black tracking-tight">Your profile</h1>
+        <p className="mt-2 text-sm text-slate-500">Help nearby customers understand what you do and where you work.</p>
 
         {error && (
           <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded mb-4">
@@ -107,9 +127,32 @@ export default function HandymanProfilePage() {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="bg-white p-6 rounded-lg shadow space-y-6">
+        <form onSubmit={handleSubmit} className="mt-6 space-y-6 rounded-2xl border border-slate-200 bg-white p-5 md:p-7">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="name" className="mb-2 block text-sm font-bold text-slate-700">Full name</label>
+              <input
+                type="text"
+                id="name"
+                required
+                value={formData.name}
+                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                className="w-full rounded-lg border border-slate-200 px-4 py-3 focus:border-primary-500 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label htmlFor="phone" className="mb-2 block text-sm font-bold text-slate-700">Phone</label>
+              <input
+                type="tel"
+                id="phone"
+                value={formData.phone}
+                onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                className="w-full rounded-lg border border-slate-200 px-4 py-3 focus:border-primary-500 focus:outline-none"
+              />
+            </div>
+          </div>
           <div>
-            <label htmlFor="bio" className="block text-sm font-medium text-gray-700 mb-2">
+            <label htmlFor="bio" className="mb-2 block text-sm font-bold text-slate-700">
               Bio
             </label>
             <textarea
@@ -117,23 +160,24 @@ export default function HandymanProfilePage() {
               rows={4}
               value={formData.bio}
               onChange={(e) => setFormData({ ...formData, bio: e.target.value })}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+              maxLength={1000}
+              className="w-full rounded-lg border border-slate-200 px-4 py-3 focus:border-primary-500 focus:outline-none"
               placeholder="Tell customers about your skills and experience..."
             />
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
+            <label className="mb-3 block text-sm font-bold text-slate-700">
               Service Categories
             </label>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               {SERVICE_CATEGORIES.map((category) => (
-                <label key={category} className="flex items-center">
+                <label key={category} className={`flex cursor-pointer items-center gap-2 rounded-xl border p-3 text-sm font-semibold transition ${formData.serviceCategories.includes(category) ? 'border-primary-300 bg-orange-50 text-primary-800' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}`}>
                   <input
                     type="checkbox"
                     checked={formData.serviceCategories.includes(category)}
                     onChange={() => toggleCategory(category)}
-                    className="mr-2"
+                    className="accent-primary-600"
                   />
                   <span className="capitalize">{category.toLowerCase().replace('_', ' ')}</span>
                 </label>
@@ -142,19 +186,19 @@ export default function HandymanProfilePage() {
           </div>
 
           <div>
-            <label className="flex items-center">
+            <label className="flex items-center justify-between rounded-xl bg-teal-50 p-4">
               <input
                 type="checkbox"
                 checked={formData.isAvailable}
                 onChange={(e) => setFormData({ ...formData, isAvailable: e.target.checked })}
-                className="mr-2"
+                className="h-5 w-5 accent-teal-700"
               />
-              <span>Available for new jobs</span>
+              <span className="mr-auto ml-3"><strong className="block text-sm font-extrabold text-slate-900">Available for new jobs</strong><span className="text-xs text-slate-600">Show me relevant nearby requests</span></span>
             </label>
           </div>
 
           <div>
-            <label htmlFor="address" className="block text-sm font-medium text-gray-700 mb-2">
+            <label htmlFor="address" className="mb-2 block text-sm font-bold text-slate-700">
               Address
             </label>
             <input
@@ -162,24 +206,24 @@ export default function HandymanProfilePage() {
               id="address"
               value={formData.address}
               onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+              className="w-full rounded-lg border border-slate-200 px-4 py-3 focus:border-primary-500 focus:outline-none"
               placeholder="Your address"
             />
             <p className="text-sm text-gray-500 mt-1">
-              Location: {formData.latitude.toFixed(6)}, {formData.longitude.toFixed(6)}
+              Location: {formData.latitude?.toFixed(6) ?? 'not set'}, {formData.longitude?.toFixed(6) ?? 'not set'}
             </p>
           </div>
 
           <button
             type="submit"
             disabled={loading}
-            className="w-full bg-primary-600 text-white py-3 rounded-lg font-semibold hover:bg-primary-700 transition disabled:opacity-50"
+            className="w-full rounded-xl bg-primary-600 py-3.5 font-extrabold text-white hover:bg-primary-700 disabled:opacity-50"
           >
             {loading ? 'Updating...' : 'Update Profile'}
           </button>
         </form>
       </div>
-    </div>
+    </main>
   );
 }
 

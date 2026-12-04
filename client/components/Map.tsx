@@ -13,40 +13,55 @@ interface MapProps {
 export default function Map({ center, markers = [], onLocationSelect, height = '400px' }: MapProps) {
   const mapRef = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<google.maps.Map | null>(null);
-  const [markerInstances, setMarkerInstances] = useState<google.maps.Marker[]>([]);
+  const markerInstances = useRef<google.maps.Marker[]>([]);
+  const onLocationSelectRef = useRef(onLocationSelect);
+  const [mapUnavailable, setMapUnavailable] = useState(false);
+
+  useEffect(() => {
+    onLocationSelectRef.current = onLocationSelect;
+  }, [onLocationSelect]);
 
   useEffect(() => {
     const initMap = async () => {
+      const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
+      if (!apiKey) {
+        setMapUnavailable(true);
+        return;
+      }
+
       const loader = new Loader({
-        apiKey: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || '',
+        apiKey,
         version: 'weekly',
       });
 
-      const { Map } = await loader.importLibrary('maps');
+      try {
+        const { Map: GoogleMap } = await loader.importLibrary('maps');
 
-      if (mapRef.current) {
-        const mapInstance = new Map(mapRef.current, {
-          center,
-          zoom: 15,
-        });
-
-        setMap(mapInstance);
-
-        // Add click handler if onLocationSelect is provided
-        if (onLocationSelect) {
-          mapInstance.addListener('click', (e: google.maps.MapMouseEvent) => {
-            if (e.latLng) {
-              onLocationSelect({
-                lat: e.latLng.lat(),
-                lng: e.latLng.lng(),
-              });
-            }
+        if (mapRef.current) {
+          const mapInstance = new GoogleMap(mapRef.current, {
+            center,
+            zoom: 15,
           });
+
+          setMap(mapInstance);
+          if (onLocationSelectRef.current) {
+            mapInstance.addListener('click', (event: google.maps.MapMouseEvent) => {
+              if (event.latLng && onLocationSelectRef.current) {
+                onLocationSelectRef.current({
+                  lat: event.latLng.lat(),
+                  lng: event.latLng.lng(),
+                });
+              }
+            });
+          }
         }
+      } catch (error) {
+        console.error('Google Maps failed to load:', error);
+        setMapUnavailable(true);
       }
     };
 
-    initMap();
+    void initMap();
   }, []);
 
   // Update center when it changes
@@ -58,8 +73,7 @@ export default function Map({ center, markers = [], onLocationSelect, height = '
 
   // Update markers
   useEffect(() => {
-    // Clear existing markers
-    markerInstances.forEach((marker) => marker.setMap(null));
+    markerInstances.current.forEach((marker) => marker.setMap(null));
     const newMarkers: google.maps.Marker[] = [];
 
     if (map) {
@@ -73,10 +87,35 @@ export default function Map({ center, markers = [], onLocationSelect, height = '
       });
     }
 
-    setMarkerInstances(newMarkers);
+    markerInstances.current = newMarkers;
   }, [map, markers]);
 
-  return <div ref={mapRef} style={{ height, width: '100%' }} className="rounded-lg" />;
+  return (
+    <>
+      <div
+        ref={mapRef}
+        style={{ height, width: '100%', display: mapUnavailable ? 'none' : undefined }}
+        className="rounded-xl"
+      />
+      {mapUnavailable && (
+        <div
+          style={{ height }}
+          className="relative grid place-items-center overflow-hidden rounded-xl border border-slate-200 bg-[#e8eee8]"
+        >
+          <div className="absolute inset-0 opacity-60" style={{ backgroundImage: 'linear-gradient(35deg, #d2ded2 25%, transparent 25%), linear-gradient(145deg, #d2ded2 25%, transparent 25%)', backgroundSize: '48px 48px' }} />
+          <div className="relative max-w-xs rounded-xl border border-white/80 bg-white/95 p-4 text-center shadow-lg">
+            <p className="font-extrabold text-slate-900">Map preview</p>
+            <p className="mt-1 text-xs text-slate-500">
+              {center.lat.toFixed(5)}, {center.lng.toFixed(5)}
+            </p>
+            <p className="mt-2 text-xs text-slate-500">
+              Add a Google Maps API key to enable interactive maps.
+            </p>
+          </div>
+        </div>
+      )}
+    </>
+  );
 }
 
 

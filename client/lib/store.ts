@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-interface User {
+export interface User {
   id: string;
   email: string;
   name: string;
@@ -20,7 +20,9 @@ interface User {
 interface AuthStore {
   user: User | null;
   token: string | null;
+  authReady: boolean;
   setAuth: (user: User, token: string) => void;
+  setAuthReady: (ready: boolean) => void;
   clearAuth: () => void;
   updateUser: (user: Partial<User>) => void;
 }
@@ -28,18 +30,25 @@ interface AuthStore {
 export const useAuthStore = create<AuthStore>((set) => ({
   user: null,
   token: null,
+  authReady: false,
   setAuth: (user, token) => {
     localStorage.setItem('token', token);
-    set({ user, token });
+    localStorage.setItem('user', JSON.stringify(user));
+    set({ user, token, authReady: true });
   },
+  setAuthReady: (authReady) => set({ authReady }),
   clearAuth: () => {
     localStorage.removeItem('token');
-    set({ user: null, token: null });
+    localStorage.removeItem('user');
+    set({ user: null, token: null, authReady: true });
   },
   updateUser: (updates) =>
-    set((state) => ({
-      user: state.user ? { ...state.user, ...updates } : null,
-    })),
+    set((state) => {
+      if (!state.user) return { user: null };
+      const user = { ...state.user, ...updates };
+      localStorage.setItem('user', JSON.stringify(user));
+      return { user };
+    }),
 }));
 
 
