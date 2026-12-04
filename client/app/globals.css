@@ -42,3 +42,40 @@ a {
   color: #431407;
 }
 
+
+/* Handymen map (Leaflet) */
+.hm-marker { background: none; border: 0; }
+.hm-map .leaflet-marker-icon.hm-marker { transition: transform 2.4s ease-in-out; }
+.hm-map.hm-no-glide .leaflet-marker-icon.hm-marker { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .hm-map .leaflet-marker-icon.hm-marker { transition: none; }
+}
+.hm-pin {
+  display: grid; place-items: center; border-radius: 9999px;
+  background: #ea580c; border: 3px solid #fff;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, .28);
+  cursor: pointer;
+}
+.hm-pin-selected { background: #0f172a; }
+.hm-you {
+  position: relative; width: 22px; height: 22px; border-radius: 9999px;
+  background: rgba(37, 99, 235, .18);
+}
+.hm-you span {
+  position: absolute; inset: 5px; border-radius: 9999px;
+  background: #2563eb; border: 2px solid #fff;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, .3);
+}
+.hm-you::after {
+  content: ''; position: absolute; inset: 0; border-radius: 9999px;
+  background: rgba(37, 99, 235, .35);
+  animation: hm-pulse 2s ease-out infinite;
+}
+@keyframes hm-pulse { from { transform: scale(1); opacity: .8; } to { transform: scale(2.6); opacity: 0; } }
+.hm-you-label {
+  position: absolute; top: 24px; left: 50%; transform: translateX(-50%);
+  white-space: nowrap; font: 700 11px/1 ui-sans-serif, system-ui, sans-serif;
+  color: #1e3a8a; background: #fff; padding: 3px 6px; border-radius: 6px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, .2);
+}
+.hm-map { isolation: isolate; }

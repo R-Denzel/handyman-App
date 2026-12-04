@@ -7,6 +7,13 @@ import { useAuthStore } from '@/lib/store';
 import { getSocket } from '@/lib/socket';
 import Map from '@/components/Map';
 import Chat from '@/components/Chat';
+import dynamic from 'next/dynamic';
+import { formatApproxDistance } from '@/lib/format';
+
+const HandymenMap = dynamic(() => import('@/components/HandymenMap'), {
+  ssr: false,
+  loading: () => <div className="h-full min-h-[220px] animate-pulse rounded-xl bg-slate-100" />,
+});
 
 interface Job {
   id: string;
@@ -46,6 +53,8 @@ interface Handyman {
   rating?: number;
   totalJobs: number;
   distance: number;
+  serviceCategories?: string[];
+  approximateLocation?: { latitude: number; longitude: number };
 }
 
 export default function JobDetailPage() {
@@ -107,6 +116,12 @@ export default function JobDetailPage() {
     try {
       const response = await api.get(`/jobs/${jobId}`);
       setJob(response.data);
+      // Straight after submitting, pop up the available handymen.
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('find') === '1') {
+        window.history.replaceState(null, '', window.location.pathname);
+        if (response.data.status === 'PENDING' && !response.data.handyman) void fetchHandymen();
+      }
     } catch (error) {
       console.error('Failed to fetch job:', error);
       setActionError('Could not load this job. Refresh the page or return to your dashboard.');
@@ -360,39 +375,90 @@ export default function JobDetailPage() {
               )}
             </section>
 
-            {showHandymen && handymen.length > 0 && (
-              <section className="rounded-2xl border border-slate-200 bg-white p-5 md:p-6">
-                <h2 className="text-xl font-black">Nearby professionals</h2>
-                <p className="mb-4 mt-1 text-sm text-slate-500">Choose a trusted local professional for this request.</p>
-                <div className="space-y-4">
-                  {handymen.map((handyman) => (
-                    <div key={handyman.id} className="rounded-xl border border-slate-200 p-4">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex items-center gap-3">
-                          <div className="grid h-11 w-11 place-items-center rounded-full bg-slate-900 font-black text-white">{handyman.name.slice(0, 1)}</div>
-                          <div>
-                            <h3 className="font-extrabold">{handyman.name}</h3>
-                            <p className="text-xs text-slate-500">★ {handyman.rating ? handyman.rating.toFixed(1) : 'New'} · {handyman.totalJobs} jobs · {handyman.distance.toFixed(1)} km</p>
-                          </div>
-                        </div>
-                        <button
-                          onClick={() => selectHandyman(handyman.id)}
-                          disabled={actionLoading}
-                          className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-60"
-                        >
-                          {actionLoading && selectedHandyman === handyman.id ? 'Requesting…' : 'Request'}
-                        </button>
-                      </div>
-                      {handyman.bio && <p className="mt-3 text-sm text-slate-600">{handyman.bio}</p>}
+            {showHandymen && (
+              <div
+                className="fixed inset-0 z-[1000] flex items-end justify-center bg-slate-950/50 sm:items-center sm:p-6"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="available-handymen-title"
+                onClick={(event) => { if (event.target === event.currentTarget) setShowHandymen(false); }}
+              >
+                <div className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:rounded-3xl">
+                  <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4 md:px-6">
+                    <div>
+                      <p className="text-xs font-bold uppercase tracking-[.14em] text-primary-600">Request posted</p>
+                      <h2 id="available-handymen-title" className="mt-1 text-xl font-black">
+                        {handymen.length > 0
+                          ? `${handymen.length} ${job.category.toLowerCase().replace('_', ' ')} pro${handymen.length === 1 ? '' : 's'} available nearby`
+                          : 'No one available nearby yet'}
+                      </h2>
                     </div>
-                  ))}
-                </div>
-              </section>
-            )}
+                    <button onClick={() => setShowHandymen(false)} aria-label="Close" className="rounded-lg px-2.5 py-1.5 text-lg text-slate-400 hover:bg-slate-50 hover:text-slate-700">✕</button>
+                  </div>
 
-            {showHandymen && handymen.length === 0 && (
-              <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-600">
-                No nearby professionals match this service yet. Try again later.
+                  {actionError && <p role="alert" className="mx-5 mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 md:mx-6">{actionError}</p>}
+                  <div className="grid min-h-0 flex-1 overflow-y-auto md:grid-cols-[1.1fr_1fr] md:overflow-hidden">
+                    <div className="h-[240px] p-3 md:h-auto md:min-h-[420px]">
+                      <HandymenMap
+                        center={{ lat: job.latitude, lng: job.longitude }}
+                        centerLabel="Job"
+                        handymen={handymen
+                          .filter((handyman) => handyman.approximateLocation)
+                          .map((handyman) => ({
+                            id: handyman.id,
+                            name: handyman.name,
+                            latitude: handyman.approximateLocation!.latitude,
+                            longitude: handyman.approximateLocation!.longitude,
+                          }))}
+                        animate
+                        selectedId={selectedHandyman}
+                        onSelect={(id) => {
+                          setSelectedHandyman(id);
+                          document.getElementById(`handyman-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                        }}
+                        height="100%"
+                        zoom={13}
+                      />
+                    </div>
+
+                    <div className="min-h-0 space-y-3 p-3 md:overflow-y-auto md:pr-4">
+                      {handymen.length === 0 ? (
+                        <div className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-600">
+                          <p className="font-extrabold text-slate-900">We&apos;ll keep your request open</p>
+                          <p className="mt-1">No available professional offers this service within 10 km right now. Nearby pros will still see your request, and you can check again later.</p>
+                        </div>
+                      ) : (
+                        handymen.map((handyman) => (
+                          <div
+                            key={handyman.id}
+                            id={`handyman-${handyman.id}`}
+                            onMouseEnter={() => setSelectedHandyman(handyman.id)}
+                            className={`rounded-xl border p-4 transition ${selectedHandyman === handyman.id ? 'border-primary-300 bg-orange-50/60' : 'border-slate-200'}`}
+                          >
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="flex min-w-0 items-center gap-3">
+                                <div className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-slate-900 font-black text-white">{handyman.name.slice(0, 1).toUpperCase()}</div>
+                                <div className="min-w-0">
+                                  <h3 className="truncate font-extrabold">{handyman.name}</h3>
+                                  <p className="text-xs text-slate-500">★ {handyman.rating ? handyman.rating.toFixed(1) : 'New'} · {handyman.totalJobs} job{handyman.totalJobs === 1 ? '' : 's'} · {formatApproxDistance(handyman.distance)}</p>
+                                </div>
+                              </div>
+                              <button
+                                onClick={() => selectHandyman(handyman.id)}
+                                disabled={actionLoading}
+                                className="shrink-0 rounded-lg bg-primary-600 px-4 py-2 text-sm font-bold text-white hover:bg-primary-700 disabled:opacity-60"
+                              >
+                                {actionLoading && selectedHandyman === handyman.id ? 'Requesting…' : 'Request'}
+                              </button>
+                            </div>
+                            {handyman.bio && <p className="mt-3 line-clamp-2 text-sm text-slate-600">{handyman.bio}</p>}
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                  <p className="border-t border-slate-100 px-5 py-3 text-xs text-slate-400 md:px-6">Map icons show approximate areas, not exact locations. You can close this and choose later.</p>
+                </div>
               </div>
             )}
 

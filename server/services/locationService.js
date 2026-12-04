@@ -37,9 +37,8 @@ export async function findNearbyHandymen(
     where: {
       role: 'HANDYMAN',
       isAvailable: true,
-      serviceCategories: {
-        has: category,
-      },
+      // No category: any handyman who offers at least one service.
+      serviceCategories: category ? { has: category } : { isEmpty: false },
       latitude: { not: null },
       longitude: { not: null },
     },
@@ -76,3 +75,34 @@ export async function findNearbyHandymen(
 }
 
 
+
+/**
+ * Approximate a provider's position for public display.
+ * Moves the point 300-600 m in a direction derived from the provider's id,
+ * so it is stable between requests but never reveals the exact location.
+ */
+export function approximateLocation(id, latitude, longitude) {
+  let hash = 0;
+  for (const char of String(id)) {
+    hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  }
+  const angle = ((hash % 360) * Math.PI) / 180;
+  const distanceKm = 0.3 + ((hash >>> 9) % 300) / 1000;
+  const dLat = (distanceKm / 111.32) * Math.cos(angle);
+  const dLng = (distanceKm / (111.32 * Math.cos(toRad(latitude)) || 1)) * Math.sin(angle);
+  return {
+    latitude: Math.round((latitude + dLat) * 10000) / 10000,
+    longitude: Math.round((longitude + dLng) * 10000) / 10000,
+  };
+}
+
+/** Public view of a nearby provider: no address, approximate position. */
+export function toPublicProvider(handyman) {
+  const { latitude, longitude, address, phone, ...rest } = handyman;
+  return {
+    ...rest,
+    // Rounded to the nearest 0.5 km (at least 0.5) so it can't pinpoint anyone.
+    distance: Math.max(0.5, Math.round(handyman.distance * 2) / 2),
+    approximateLocation: approximateLocation(handyman.id, latitude, longitude),
+  };
+}

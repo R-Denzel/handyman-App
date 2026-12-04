@@ -1,7 +1,7 @@
 import express from 'express';
 import prisma from '../config/database.js';
 import { authenticate, authorize } from '../middleware/auth.js';
-import { calculateDistance, findNearbyHandymen } from '../services/locationService.js';
+import { calculateDistance, findNearbyHandymen, toPublicProvider } from '../services/locationService.js';
 import { categorizeIssue } from '../services/aiService.js';
 
 const router = express.Router();
@@ -139,7 +139,7 @@ router.get('/:jobId/handymen', authenticate, async (req, res) => {
       10 // 10km radius
     );
 
-    res.json(handymen);
+    res.json(handymen.map(toPublicProvider));
   } catch (error) {
     console.error('Get handymen error:', error);
     res.status(500).json({ error: 'Internal server error' });

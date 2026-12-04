@@ -5,6 +5,24 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import api from '@/lib/api';
 import { useAuthStore } from '@/lib/store';
+import dynamic from 'next/dynamic';
+import type { MapHandyman } from '@/components/HandymenMap';
+import { formatApproxDistance } from '@/lib/format';
+
+const HandymenMap = dynamic(() => import('@/components/HandymenMap'), {
+  ssr: false,
+  loading: () => <div className="h-[340px] animate-pulse rounded-xl bg-slate-100" />,
+});
+
+interface NearbyHandyman {
+  id: string;
+  name: string;
+  rating?: number;
+  totalJobs: number;
+  distance: number;
+  serviceCategories: string[];
+  approximateLocation: { latitude: number; longitude: number };
+}
 
 interface Job {
   id: string;
@@ -29,6 +47,54 @@ export default function CustomerDashboard() {
   const [loading, setLoading] = useState(true);
   const [jobFilter, setJobFilter] = useState('ALL');
   const [search, setSearch] = useState('');
+  const [myLocation, setMyLocation] = useState<{ lat: number; lng: number } | null>(null);
+  const [locationNote, setLocationNote] = useState('Finding your location…');
+  const [nearby, setNearby] = useState<NearbyHandyman[]>([]);
+  const [selectedHandyman, setSelectedHandyman] = useState<string | null>(null);
+
+  // Where the customer is: the device location, or their saved location.
+  useEffect(() => {
+    if (!authReady || !user || user.role !== 'CUSTOMER') return;
+    const saved = typeof user.latitude === 'number' && typeof user.longitude === 'number'
+      ? { lat: user.latitude, lng: user.longitude }
+      : null;
+    if (!navigator.geolocation) {
+      setMyLocation(saved);
+      setLocationNote(saved ? '' : 'Location isn\'t available in this browser.');
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        setMyLocation({ lat: position.coords.latitude, lng: position.coords.longitude });
+        setLocationNote('');
+      },
+      () => {
+        setMyLocation(saved);
+        setLocationNote(saved ? '' : 'Allow location access to see handymen around you.');
+      },
+      { maximumAge: 60000, timeout: 10000 }
+    );
+  }, [authReady, user]);
+
+  // Available handymen around the customer, refreshed every 30 seconds.
+  useEffect(() => {
+    if (!myLocation) return;
+    const load = () =>
+      api.get('/handymen/nearby', { params: { lat: myLocation.lat, lng: myLocation.lng } })
+        .then((response) => setNearby(response.data))
+        .catch((error) => console.error('Failed to load nearby handymen:', error));
+    load();
+    const timer = setInterval(load, 30000);
+    return () => clearInterval(timer);
+  }, [myLocation]);
+
+  const mapHandymen: MapHandyman[] = nearby.map((handyman) => ({
+    id: handyman.id,
+    name: handyman.name,
+    latitude: handyman.approximateLocation.latitude,
+    longitude: handyman.approximateLocation.longitude,
+  }));
+  const selected = nearby.find((handyman) => handyman.id === selectedHandyman);
 
   useEffect(() => {
     if (!authReady) return;
@@ -113,6 +179,51 @@ export default function CustomerDashboard() {
               + Create a job
             </Link>
           </div>
+
+          <section className="mt-7 overflow-hidden rounded-2xl border border-slate-200 bg-white">
+            <div className="flex flex-wrap items-center justify-between gap-3 px-5 pb-4 pt-5">
+              <div>
+                <h3 className="text-lg font-black">Handymen around you</h3>
+                <p className="mt-0.5 text-sm text-slate-500">
+                  {locationNote || (nearby.length === 0
+                    ? 'No available handymen within 10 km right now.'
+                    : `${nearby.length} available within 10 km`)}
+                </p>
+              </div>
+              <span className="flex items-center gap-2 rounded-full bg-teal-50 px-3 py-1.5 text-xs font-bold text-teal-700">
+                <i className="h-2 w-2 animate-pulse rounded-full bg-teal-500" />Live
+              </span>
+            </div>
+            {myLocation ? (
+              <div className="relative px-2 pb-2">
+                <HandymenMap
+                  center={myLocation}
+                  handymen={mapHandymen}
+                  animate
+                  selectedId={selectedHandyman}
+                  onSelect={setSelectedHandyman}
+                  height="340px"
+                />
+                {selected && (
+                  <div className="absolute inset-x-5 bottom-5 z-[500] flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-lg sm:left-auto sm:w-80">
+                    <div className="min-w-0">
+                      <p className="truncate font-extrabold">{selected.name}</p>
+                      <p className="text-xs text-slate-500">
+                        ★ {selected.rating ? selected.rating.toFixed(1) : 'New'} · {formatApproxDistance(selected.distance)}
+                      </p>
+                      <p className="truncate text-xs text-slate-500">{selected.serviceCategories.map((c) => c.toLowerCase().replace('_', ' ')).join(', ')}</p>
+                    </div>
+                    <button onClick={() => setSelectedHandyman(null)} aria-label="Close" className="shrink-0 rounded-lg px-2 py-1 text-slate-400 hover:bg-slate-50">✕</button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="mx-2 mb-2 grid h-[200px] place-items-center rounded-xl bg-slate-50 px-5 text-center text-sm text-slate-500">
+                {locationNote}
+              </div>
+            )}
+            <p className="px-5 pb-4 pt-1 text-xs text-slate-400">Icons show approximate areas, not exact locations.</p>
+          </section>
 
           <div className="mt-7 grid gap-4 sm:grid-cols-3">
             {[
