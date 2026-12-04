@@ -4,22 +4,13 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import api from '@/lib/api';
 import { useAuthStore } from '@/lib/store';
-
-const SERVICE_CATEGORIES = [
-  'PLUMBING',
-  'ELECTRICAL',
-  'CARPENTRY',
-  'PAINTING',
-  'APPLIANCE_REPAIR',
-  'TILING',
-  'TAILORING',
-  'HVAC',
-  'GENERAL',
-];
+import { Screen, BrandBar, Avatar, Stars } from '@/components/ui/Screen';
+import Icon from '@/components/ui/Icon';
+import { CATEGORIES, categoryLabel, formatDate } from '@/lib/jobs';
 
 export default function HandymanProfilePage() {
   const router = useRouter();
-  const { user, updateUser, authReady } = useAuthStore();
+  const { user, updateUser, authReady, clearAuth } = useAuthStore();
   const [formData, setFormData] = useState({
     name: user?.name || '',
     phone: user?.phone || '',
@@ -113,180 +104,161 @@ export default function HandymanProfilePage() {
     }
   };
 
+  const useCurrentLocation = () => {
+    if (!navigator.geolocation) {
+      setError('Location isn\'t available in this browser. Enter your coordinates instead.');
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (position) => setFormData((prev) => ({ ...prev, latitude: position.coords.latitude, longitude: position.coords.longitude })),
+      () => setError('We couldn\'t get your location. Allow location access, or enter your coordinates.'),
+      { timeout: 10000 }
+    );
+  };
+
+  const signOut = () => {
+    clearAuth();
+    router.push('/');
+  };
+
+  const hasLocation = formData.latitude != null && formData.longitude != null;
+
   return (
-    <main className="min-h-screen bg-[#f7f8fa]">
-      <nav className="border-b border-slate-200 bg-white">
-        <div className="mx-auto max-w-5xl px-5 py-4">
-          <button
-            onClick={() => router.push('/handyman/dashboard')}
-            className="text-sm font-bold text-slate-600 hover:text-primary-700"
-          >
-            ← Back to Dashboard
-          </button>
+    <Screen nav="handyman">
+      <BrandBar name={user?.name} href="/handyman/profile" />
+
+      <section className="glass-card mt-4 p-5">
+        <div className="flex items-center gap-4">
+          <Avatar name={formData.name || user?.name} size="lg" ring />
+          <div className="min-w-0">
+            <h1 className="truncate text-2xl font-bold">{formData.name || 'Your profile'}</h1>
+            <p className="text-sm text-slate-600">Handyman · {formData.serviceCategories.length ? formData.serviceCategories.map(categoryLabel).join(', ') : 'no services yet'}</p>
+          </div>
         </div>
-      </nav>
-
-      <div className="mx-auto max-w-3xl px-5 py-8">
-        <p className="text-xs font-bold uppercase tracking-[.14em] text-primary-700">Professional profile</p>
-        <h1 className="mt-2 text-3xl font-black tracking-tight">Your profile</h1>
-        <p className="mt-2 text-sm text-slate-500">Help nearby customers understand what you do and where you work.</p>
-
-        {error && (
-          <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded mb-4">
-            {error}
-          </div>
-        )}
-
-        {success && (
-          <div className="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded mb-4">
-            {success}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="mt-6 space-y-6 rounded-2xl border border-slate-200 bg-white p-5 md:p-7">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label htmlFor="name" className="mb-2 block text-sm font-bold text-slate-700">Full name</label>
-              <input
-                type="text"
-                id="name"
-                required
-                value={formData.name}
-                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                className="w-full rounded-lg border border-slate-200 px-4 py-3 focus:border-primary-500 focus:outline-none"
-              />
+        <div className="mt-5 grid grid-cols-3 gap-2 text-center">
+          {[
+            [reviewSummary && reviewSummary.ratingCount > 0 ? reviewSummary.rating.toFixed(1) : 'New', 'Rating'],
+            [reviewSummary?.ratingCount ?? 0, 'Reviews'],
+            [user?.totalJobs ?? 0, 'Jobs done'],
+          ].map(([value, label]) => (
+            <div key={String(label)} className="rounded-2xl border border-white/70 bg-white/60 px-2 py-3">
+              <p className="text-xl font-bold">{value}</p>
+              <p className="text-[11px] text-slate-600">{label}</p>
             </div>
-            <div>
-              <label htmlFor="phone" className="mb-2 block text-sm font-bold text-slate-700">Phone</label>
-              <input
-                type="tel"
-                id="phone"
-                value={formData.phone}
-                onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                className="w-full rounded-lg border border-slate-200 px-4 py-3 focus:border-primary-500 focus:outline-none"
-              />
-            </div>
+          ))}
+        </div>
+      </section>
+
+      {error && <div role="alert" className="alert-error mt-4">{error}</div>}
+      {success && <div role="status" className="alert-success mt-4">{success}</div>}
+
+      <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+        <section className="glass-card space-y-4 p-5">
+          <h2 className="font-bold">About you</h2>
+          <div>
+            <label htmlFor="name" className="field-label">Full name</label>
+            <input type="text" id="name" required value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} className="field" />
           </div>
           <div>
-            <label htmlFor="bio" className="mb-2 block text-sm font-bold text-slate-700">
-              Bio
-            </label>
-            <textarea
-              id="bio"
-              rows={4}
-              value={formData.bio}
-              onChange={(e) => setFormData({ ...formData, bio: e.target.value })}
-              maxLength={1000}
-              className="w-full rounded-lg border border-slate-200 px-4 py-3 focus:border-primary-500 focus:outline-none"
-              placeholder="Tell customers about your skills and experience..."
-            />
+            <label htmlFor="phone" className="field-label">Phone</label>
+            <input type="tel" id="phone" value={formData.phone} onChange={(e) => setFormData({ ...formData, phone: e.target.value })} className="field" />
           </div>
-
           <div>
-            <label className="mb-3 block text-sm font-bold text-slate-700">
-              Service Categories
-            </label>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-              {SERVICE_CATEGORIES.map((category) => (
-                <label key={category} className={`flex cursor-pointer items-center gap-2 rounded-xl border p-3 text-sm font-semibold transition ${formData.serviceCategories.includes(category) ? 'border-primary-300 bg-orange-50 text-primary-800' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}`}>
-                  <input
-                    type="checkbox"
-                    checked={formData.serviceCategories.includes(category)}
-                    onChange={() => toggleCategory(category)}
-                    className="accent-primary-600"
-                  />
-                  <span className="capitalize">{category.toLowerCase().replace('_', ' ')}</span>
-                </label>
-              ))}
-            </div>
+            <label htmlFor="bio" className="field-label">Bio</label>
+            <textarea id="bio" rows={4} value={formData.bio} onChange={(e) => setFormData({ ...formData, bio: e.target.value })} maxLength={1000}
+              className="field resize-none" placeholder="Tell customers about your skills and experience…" />
           </div>
-
-          <div>
-            <label className="flex items-center justify-between rounded-xl bg-teal-50 p-4">
-              <input
-                type="checkbox"
-                checked={formData.isAvailable}
-                onChange={(e) => setFormData({ ...formData, isAvailable: e.target.checked })}
-                className="h-5 w-5 accent-teal-700"
-              />
-              <span className="mr-auto ml-3"><strong className="block text-sm font-extrabold text-slate-900">Available for new jobs</strong><span className="text-xs text-slate-600">Show me relevant nearby requests</span></span>
-            </label>
-          </div>
-
-          <div>
-            <label htmlFor="address" className="mb-2 block text-sm font-bold text-slate-700">
-              Address
-            </label>
-            <input
-              type="text"
-              id="address"
-              value={formData.address}
-              onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-              className="w-full rounded-lg border border-slate-200 px-4 py-3 focus:border-primary-500 focus:outline-none"
-              placeholder="Your address"
-            />
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              {(['latitude', 'longitude'] as const).map((field) => (
-                <label key={field} className="text-xs font-bold capitalize text-slate-600">
-                  {field}
-                  <input
-                    type="number"
-                    step="any"
-                    value={formData[field] ?? ''}
-                    onChange={(e) => {
-                      const value = e.target.value.trim() === '' ? null : Number(e.target.value);
-                      setFormData((prev) => ({ ...prev, [field]: Number.isFinite(value) ? value : null }));
-                    }}
-                    placeholder={field === 'latitude' ? 'e.g. 37.7749' : 'e.g. -122.4194'}
-                    className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-normal text-slate-900 focus:border-primary-500 focus:outline-none"
-                  />
-                </label>
-              ))}
-            </div>
-            <p className="mt-1 text-sm text-gray-500">
-              Customers within 10 km of this location can find you. It is filled in automatically when location access is allowed.
-            </p>
-          </div>
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full rounded-xl bg-primary-600 py-3.5 font-extrabold text-white hover:bg-primary-700 disabled:opacity-50"
-          >
-            {loading ? 'Updating...' : 'Update Profile'}
-          </button>
-        </form>
-
-        <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-5 md:p-7">
-          <div className="flex items-end justify-between gap-3">
-            <h2 className="text-xl font-black">Your reviews</h2>
-            {reviewSummary && reviewSummary.ratingCount > 0 && (
-              <p className="text-sm font-bold text-slate-600">
-                <span className="text-amber-500">★</span> {reviewSummary.rating.toFixed(1)} · {reviewSummary.ratingCount} review{reviewSummary.ratingCount === 1 ? '' : 's'}
-              </p>
-            )}
-          </div>
-          {!reviewSummary || reviewSummary.reviews.length === 0 ? (
-            <p className="mt-3 text-sm text-slate-500">No reviews yet. Customers can rate you after a job is completed.</p>
-          ) : (
-            <ul className="mt-4 space-y-4">
-              {reviewSummary.reviews.map((item) => (
-                <li key={item.id} className="border-t border-slate-100 pt-4 first:border-0 first:pt-0">
-                  <p className="text-amber-500" aria-label={`${item.customerRating} out of 5 stars`}>
-                    {'★'.repeat(item.customerRating)}<span className="text-slate-300">{'★'.repeat(5 - item.customerRating)}</span>
-                  </p>
-                  {item.customerReview && <p className="mt-1 text-sm text-slate-700">{item.customerReview}</p>}
-                  <p className="mt-1 text-xs text-slate-400">
-                    {item.customerName} · {item.category.toLowerCase().replace('_', ' ')} · {new Date(item.ratedAt).toLocaleDateString()}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          )}
         </section>
-      </div>
-    </main>
+
+        <section className="glass-card p-5">
+          <h2 className="font-bold">Services you offer</h2>
+          <p className="text-sm text-slate-600">You only see requests for these services.</p>
+          <div className="mt-3 grid grid-cols-3 gap-2" role="group" aria-label="Service categories">
+            {CATEGORIES.map((category) => {
+              const checked = formData.serviceCategories.includes(category.value);
+              return (
+                <button key={category.value} type="button" aria-pressed={checked} onClick={() => toggleCategory(category.value)}
+                  className={`flex flex-col items-center gap-1.5 rounded-2xl border px-2 py-3 text-xs font-semibold transition ${checked ? 'border-primary-400 bg-primary-400 text-[#261a00] shadow-amber' : 'border-white/80 bg-white/60 text-slate-700 hover:bg-white'}`}>
+                  <Icon name={category.icon} className="h-6 w-6" />
+                  {category.label}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        <section className="glass-card p-5">
+          <label className="flex items-center justify-between gap-3">
+            <span><strong className="block font-bold">Available for new jobs</strong><span className="text-sm text-slate-600">Show me relevant nearby requests</span></span>
+            <input type="checkbox" checked={formData.isAvailable} onChange={(e) => setFormData({ ...formData, isAvailable: e.target.checked })} className="peer sr-only" />
+            <span aria-hidden className="relative h-7 w-12 shrink-0 rounded-full bg-slate-300 transition peer-checked:bg-primary-400 peer-focus-visible:ring-4 peer-focus-visible:ring-primary-200 after:absolute after:left-1 after:top-1 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow after:transition-all peer-checked:after:left-6" />
+          </label>
+        </section>
+
+        <section className="glass-card space-y-3 p-5">
+          <div className="flex items-center justify-between">
+            <h2 className="font-bold">Where you work</h2>
+            {hasLocation ? <span className="pill-live">Location set</span> : <span className="rounded-full bg-primary-100 px-2.5 py-1 text-xs font-bold text-primary-800">Needed</span>}
+          </div>
+          <p className="text-sm text-slate-600">Customers within 10 km of this point can find you. They only see an approximate area.</p>
+          <button type="button" onClick={useCurrentLocation} className="btn-secondary w-full py-3 text-sm"><Icon name="navigate" className="h-4 w-4" />Use my current location</button>
+          <div>
+            <label htmlFor="address" className="field-label">Address</label>
+            <input type="text" id="address" value={formData.address} onChange={(e) => setFormData({ ...formData, address: e.target.value })} className="field" placeholder="Your base area" />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            {(['latitude', 'longitude'] as const).map((field) => (
+              <label key={field} className="text-xs font-semibold capitalize text-slate-600">
+                {field}
+                <input
+                  type="number"
+                  step="any"
+                  value={formData[field] ?? ''}
+                  onChange={(e) => {
+                    const value = e.target.value.trim() === '' ? null : Number(e.target.value);
+                    setFormData((prev) => ({ ...prev, [field]: Number.isFinite(value) ? value : null }));
+                  }}
+                  placeholder={field === 'latitude' ? 'e.g. 0.3476' : 'e.g. 32.5825'}
+                  className="field mt-1 py-2.5 text-sm"
+                />
+              </label>
+            ))}
+          </div>
+        </section>
+
+        <button type="submit" disabled={loading} className="btn-primary w-full">
+          {loading ? 'Saving…' : 'Save profile'}
+        </button>
+      </form>
+
+      <section className="glass-card mt-6 p-5">
+        <div className="flex items-end justify-between gap-3">
+          <h2 className="text-lg font-bold">Your reviews</h2>
+          {reviewSummary && reviewSummary.ratingCount > 0 && (
+            <p className="flex items-center gap-1 text-sm font-semibold text-slate-700">
+              <Icon name="star" filled className="h-4 w-4 text-primary-400" /> {reviewSummary.rating.toFixed(1)} · {reviewSummary.ratingCount} review{reviewSummary.ratingCount === 1 ? '' : 's'}
+            </p>
+          )}
+        </div>
+        {!reviewSummary || reviewSummary.reviews.length === 0 ? (
+          <p className="mt-2 text-sm text-slate-600">No reviews yet. Customers can rate you after a job is completed.</p>
+        ) : (
+          <ul className="mt-3 space-y-3">
+            {reviewSummary.reviews.map((item) => (
+              <li key={item.id} className="rounded-2xl border border-white/70 bg-white/60 p-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <Stars value={item.customerRating} />
+                  <span className="text-xs text-slate-500">{formatDate(item.ratedAt)}</span>
+                </div>
+                {item.customerReview && <p className="mt-1.5 text-sm text-slate-700">&ldquo;{item.customerReview}&rdquo;</p>}
+                <p className="mt-1 text-xs text-slate-500">{item.customerName} · {categoryLabel(item.category)}</p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <button type="button" onClick={signOut} className="btn-secondary mt-4 w-full text-red-700"><Icon name="logout" />Sign out</button>
+    </Screen>
   );
 }
-
-

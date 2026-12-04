@@ -5,8 +5,16 @@ import { useRouter, useParams } from 'next/navigation';
 import api from '@/lib/api';
 import { useAuthStore } from '@/lib/store';
 import { getSocket } from '@/lib/socket';
-import Map from '@/components/Map';
 import Chat from '@/components/Chat';
+import dynamic from 'next/dynamic';
+import { Screen, TopBar, Avatar, Stars, LoadingScreen } from '@/components/ui/Screen';
+import Icon from '@/components/ui/Icon';
+import { categoryLabel, categoryIcon, formatMoney, formatTime, shortJobId, statusLabel } from '@/lib/jobs';
+
+const HandymenMap = dynamic(() => import('@/components/HandymenMap'), {
+  ssr: false,
+  loading: () => <div className="h-[200px] animate-pulse rounded-2xl bg-white/50" />,
+});
 
 interface Job {
   id: string;
@@ -51,6 +59,7 @@ export default function HandymanJobDetailPage() {
   const locationInterval = useRef<ReturnType<typeof setInterval> | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [sharingError, setSharingError] = useState('');
+  const [showChat, setShowChat] = useState(false);
 
   const jobId = params.id as string;
 
@@ -247,179 +256,224 @@ export default function HandymanJobDetailPage() {
   };
 
   if (loading) {
-    return <div className="min-h-screen flex items-center justify-center">Loading...</div>;
+    return <LoadingScreen />;
   }
 
   if (!job) {
-    return <div className="min-h-screen flex items-center justify-center">Job not found</div>;
+    return (
+      <Screen>
+        <TopBar back="/handyman/dashboard" title="Job" />
+        <div className="glass-card mt-6 p-6 text-center font-bold">Job not found</div>
+      </Screen>
+    );
   }
 
   const isMyJob = job.handyman?.id === user?.id;
+  const customerFirst = job.customer.name.split(' ')[0];
+  const awaitingExtension = Boolean(job.extensionPrice && !job.finalPrice);
+  const canChat = isMyJob && (job.status === 'ACCEPTED' || job.status === 'IN_PROGRESS');
+  const isClosed = ['COMPLETED', 'CANCELLED', 'REJECTED'].includes(job.status);
+
+  const headline =
+    job.status === 'PENDING'
+      ? isMyJob ? `${customerFirst} requested you` : 'Open job near you'
+      : job.status === 'ACCEPTED'
+        ? sharingActive ? `Sharing your trip to ${customerFirst}` : `Head to ${customerFirst}`
+        : job.status === 'IN_PROGRESS'
+          ? awaitingExtension ? `Waiting for ${customerFirst} to approve the price` : 'Work in progress'
+          : job.status === 'COMPLETED' ? 'Job completed' : 'Job closed';
+
+  const steps = [
+    { label: 'Requested', time: job.createdAt, done: true, icon: 'receipt' },
+    { label: 'Accepted', time: job.acceptedAt, done: Boolean(job.acceptedAt) || ['IN_PROGRESS', 'COMPLETED'].includes(job.status), icon: 'user' },
+    { label: 'Work in progress', time: job.startedAt, done: job.status === 'IN_PROGRESS' || job.status === 'COMPLETED', icon: 'wrench' },
+    { label: 'Completed', time: job.completedAt, done: job.status === 'COMPLETED', icon: 'shield' },
+  ];
+  const activeStep = steps.findIndex((step) => !step.done);
 
   return (
-    <main className="min-h-screen bg-[#f7f8fa]">
-      <nav className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 md:px-8">
-          <button
-            onClick={() => router.push('/handyman/dashboard')}
-            className="text-sm font-bold text-slate-600 hover:text-primary-700"
+    <Screen>
+      <TopBar
+        back="/handyman/dashboard"
+        title={`Job ${shortJobId(job.id)}`}
+        right={canChat ? <button type="button" onClick={() => setShowChat(true)} aria-label={`Message ${customerFirst}`} className="glass-circle"><Icon name="chat" /></button> : undefined}
+      />
+
+      {actionError && <p role="alert" className="alert-error mb-3">{actionError}</p>}
+      {actionSuccess && <p role="status" className="alert-success mb-3">{actionSuccess}</p>}
+
+      <div className="space-y-4 pb-36">
+        <section className="glass-card space-y-3 p-4">
+          <div className="flex items-start justify-between gap-3">
+            <p className="flex items-start gap-2 text-[17px] font-bold leading-snug">
+              {!isClosed && <span className="relative mt-1.5 flex h-2.5 w-2.5 shrink-0"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-mint-600 opacity-60" /><span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-mint-600" /></span>}
+              {headline}
+            </p>
+            <span className="shrink-0 rounded-full bg-white/70 px-2.5 py-1 text-xs font-bold text-slate-700">{statusLabel(job.status)}</span>
+          </div>
+          <div className="relative h-[200px] overflow-hidden rounded-2xl border border-white/60">
+            <HandymenMap center={{ lat: job.latitude, lng: job.longitude }} centerLabel="Job" handymen={[]} height="200px" zoom={14} />
+            <span className="absolute bottom-2.5 left-2.5 z-[500] flex max-w-[85%] items-center gap-1.5 rounded-full border border-white/70 bg-white/85 px-3 py-1.5 text-xs font-semibold backdrop-blur">
+              <Icon name="pin" className="h-4 w-4 shrink-0 text-primary-600" />
+              <span className="truncate">{job.address || `${job.latitude.toFixed(4)}, ${job.longitude.toFixed(4)}`}</span>
+            </span>
+          </div>
+          <a
+            href={`https://www.openstreetmap.org/directions?to=${job.latitude}%2C${job.longitude}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn-secondary w-full py-2.5 text-sm"
           >
-            ← Back to Dashboard
-          </button>
-          <span className="font-black">Handy <span className="text-primary-600">/</span> Job #{job.id.slice(-6).toUpperCase()}</span>
-          <span className="rounded-full bg-blue-50 px-3 py-1.5 text-xs font-extrabold text-blue-700">{job.status.replace('_', ' ')}</span>
-        </div>
-      </nav>
+            <Icon name="navigate" className="h-4 w-4" />Get directions
+          </a>
+        </section>
 
-      <div className="mx-auto max-w-7xl px-5 py-8 md:px-8">
-        <div className="mb-6">
-          <p className="text-xs font-bold uppercase tracking-[.14em] text-slate-400">Service request</p>
-          <h1 className="mt-2 text-3xl font-black tracking-tight">{job.category.replace('_', ' ')} job</h1>
-        </div>
-        {actionError && <p role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-bold text-red-700">{actionError}</p>}
-        {actionSuccess && <p role="status" className="mb-4 rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 text-sm font-bold text-teal-800">{actionSuccess}</p>}
-        <div className="grid gap-6 lg:grid-cols-[1.1fr_.9fr]">
-          <div className="space-y-6">
-            <section className="rounded-2xl border border-slate-200 bg-white p-5 md:p-6">
-              <h2 className="text-xl font-black">Job details</h2>
-              <div className="space-y-2">
-                <p className="mt-4 leading-7 text-slate-700">{job.description}</p>
-                <p className="text-sm text-slate-500">Base estimate <strong className="text-slate-900">${job.basePrice}</strong></p>
-                {job.extensionPrice && (
-                  <p className="text-sm text-slate-500">Additional work <strong className="text-slate-900">${job.extensionPrice}</strong></p>
-                )}
-                {job.finalPrice && (
-                  <p className="text-sm text-slate-500">Final price <strong className="text-slate-900">${job.finalPrice}</strong></p>
-                )}
-                <div className="mt-4">
-                  <p className="font-bold">{job.customer.name}</p>
-                  {job.customer.phone && (
-                    <a href={`tel:${job.customer.phone}`} className="mt-1 inline-block text-sm font-bold text-primary-700 hover:underline">
-                      Call customer · {job.customer.phone}
-                    </a>
-                  )}
-                </div>
-                <p className="text-sm text-slate-500">{job.address || `${job.latitude}, ${job.longitude}`}</p>
-              </div>
+        <section className="glass-card flex items-center justify-between gap-3 p-4">
+          <div className="flex min-w-0 items-center gap-3">
+            <Avatar name={job.customer.name} ring />
+            <div className="min-w-0">
+              <p className="truncate text-lg font-bold">{job.customer.name}</p>
+              <p className="text-sm text-slate-600">Customer</p>
+            </div>
+          </div>
+          <div className="flex gap-2">
+            {isMyJob && job.customer.phone && !isClosed && (
+              <a href={`tel:${job.customer.phone}`} aria-label={`Call ${customerFirst}`} className="glass-circle"><Icon name="phone" /></a>
+            )}
+            {canChat && (
+              <button type="button" onClick={() => setShowChat(true)} aria-label={`Message ${customerFirst}`} className="glass-circle bg-primary-400/90 hover:bg-primary-300"><Icon name="chat" /></button>
+            )}
+          </div>
+        </section>
 
-              <div className="mt-6 space-y-2">
-                {job.status === 'PENDING' && (!job.handyman || isMyJob) && (
-                  <>
-                    <button onClick={acceptJob} disabled={actionLoading} className="w-full rounded-xl bg-primary-600 px-6 py-3 font-bold text-white hover:bg-primary-700 disabled:opacity-60">
-                      {actionLoading ? 'Accepting…' : job.handyman ? 'Accept assigned request' : 'Accept job'}
-                    </button>
-                    {isMyJob && (
-                      <button onClick={rejectJob} disabled={actionLoading} className="w-full rounded-xl border border-slate-200 px-6 py-3 font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-60">
-                        Decline request
-                      </button>
-                    )}
-                  </>
-                )}
-
-                {job.status === 'ACCEPTED' && isMyJob && (
-                  <div className="rounded-xl border border-slate-200 p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div>
-                        <p className="text-sm font-extrabold text-slate-900">Share your trip</p>
-                        <p className="mt-0.5 text-xs text-slate-500">
-                          {sharingActive
-                            ? `The customer can see your location until ${new Date(sharingExpiresAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}, or until you start the job.`
-                            : 'Optional. Lets the customer see you on the way. It stops when you start the job, after 2 hours, or when you turn it off.'}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setTripSharing(!sharingActive)}
-                        disabled={actionLoading}
-                        aria-pressed={sharingActive}
-                        className={`rounded-lg px-4 py-2 text-sm font-bold disabled:opacity-60 ${sharingActive ? 'border border-slate-300 bg-white text-slate-700' : 'bg-slate-900 text-white'}`}
-                      >
-                        {sharingActive ? 'Stop sharing' : 'Start sharing'}
-                      </button>
-                    </div>
-                    {sharingActive && <p className="mt-2 flex items-center gap-2 text-xs font-bold text-teal-700"><i className="h-2 w-2 animate-pulse rounded-full bg-teal-500" />Sharing your location</p>}
-                    {sharingError && <p role="alert" className="mt-2 text-xs font-semibold text-amber-700">{sharingError}</p>}
-                  </div>
-                )}
-
-                {job.status === 'ACCEPTED' && isMyJob && (
-                  <button onClick={startJob} disabled={actionLoading} className="w-full rounded-xl bg-primary-600 px-6 py-3 font-bold text-white hover:bg-primary-700 disabled:opacity-60">
-                    {actionLoading ? 'Starting…' : 'Start job'}
-                  </button>
-                )}
-
-                {job.status === 'IN_PROGRESS' && isMyJob && (
-                  <>
-                    {!job.extensionPrice && (
-                    <div className="mt-4 border-t border-slate-100 pt-4">
-                      <label className="block text-sm font-medium mb-2">Request Price Extension</label>
-                      <div className="flex gap-2">
-                        <input
-                          type="number"
-                          min="0.01"
-                          step="0.01"
-                          value={extensionPrice}
-                          onChange={(e) => setExtensionPrice(e.target.value)}
-                          placeholder="Additional amount"
-                          className="flex-1 rounded-lg border border-slate-200 px-4 py-2.5 focus:border-primary-500 focus:outline-none"
-                        />
-                        <button
-                          onClick={requestExtension}
-                          disabled={actionLoading}
-                          className="rounded-lg bg-slate-900 px-4 py-2.5 font-bold text-white disabled:opacity-60"
-                        >
-                          {actionLoading ? 'Sending…' : 'Request'}
-                        </button>
-                      </div>
-                    </div>
-                    )}
-                    <button
-                      onClick={completeJob}
-                      disabled={actionLoading || Boolean(job.extensionPrice && !job.finalPrice)}
-                      className="mt-4 w-full rounded-xl bg-teal-700 px-6 py-3 font-bold text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      {job.extensionPrice && !job.finalPrice ? 'Waiting for price approval' : actionLoading ? 'Completing…' : 'Complete job'}
-                    </button>
-                  </>
-                )}
-              </div>
-            </section>
-
-            {job.status === 'COMPLETED' && isMyJob && job.customerRating && (
-              <section className="rounded-2xl border border-slate-200 bg-white p-5 md:p-6">
-                <h2 className="text-xl font-black">Customer review</h2>
-                <p className="mt-2 text-lg text-amber-500" aria-label={`${job.customerRating} out of 5 stars`}>
-                  {'★'.repeat(job.customerRating)}<span className="text-slate-300">{'★'.repeat(5 - job.customerRating)}</span>
+        {job.status === 'ACCEPTED' && isMyJob && (
+          <section className="glass-card p-4">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="font-bold">Share your trip</p>
+                <p className="mt-0.5 text-xs text-slate-600">
+                  {sharingActive
+                    ? `${customerFirst} can see your location until ${new Date(sharingExpiresAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}, or until you start the job.`
+                    : 'Optional. Lets the customer see you on the way. Stops when you start the job, after 2 hours, or when you turn it off.'}
                 </p>
-                {job.customerReview && <p className="mt-1 text-sm text-slate-600">{job.customerReview}</p>}
-              </section>
-            )}
-
-            <section className="rounded-2xl border border-slate-200 bg-white p-5 md:p-6">
-              <h2 className="mb-4 text-xl font-black">Job location</h2>
-              <Map
-                center={{ lat: job.latitude, lng: job.longitude }}
-                markers={[{ lat: job.latitude, lng: job.longitude, label: 'J' }]}
-                height="300px"
-              />
-            </section>
-          </div>
-
-          <div className="space-y-6">
-            {isMyJob && (job.status === 'ACCEPTED' || job.status === 'IN_PROGRESS') ? (
-              <Chat jobId={jobId} />
-            ) : (
-              <div className="rounded-2xl border border-slate-200 bg-white p-6">
-                <div className="grid h-11 w-11 place-items-center rounded-xl bg-slate-100 text-xl">◫</div>
-                <h2 className="mt-4 font-black">Job chat</h2>
-                <p className="mt-1 text-sm leading-6 text-slate-500">{job.status === 'COMPLETED' || job.status === 'CANCELLED' ? 'Chat is closed for this job.' : 'Chat opens after you accept the job.'}</p>
               </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={sharingActive}
+                aria-label="Share your trip"
+                onClick={() => setTripSharing(!sharingActive)}
+                disabled={actionLoading}
+                className={`relative h-7 w-12 shrink-0 rounded-full transition disabled:opacity-60 ${sharingActive ? 'bg-primary-400' : 'bg-slate-300'}`}
+              >
+                <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all ${sharingActive ? 'left-6' : 'left-1'}`} />
+              </button>
+            </div>
+            {sharingActive && <p className="mt-2 flex items-center gap-2 text-xs font-bold text-mint-700"><i className="h-2 w-2 animate-pulse rounded-full bg-mint-600" />Sharing your location</p>}
+            {sharingError && <p role="alert" className="mt-2 text-xs font-semibold text-primary-800">{sharingError}</p>}
+          </section>
+        )}
+
+        {job.status === 'IN_PROGRESS' && isMyJob && (
+          <section className="glass-card p-4">
+            <div className="flex items-center gap-2">
+              <Icon name="receipt" className="h-5 w-5 text-slate-600" />
+              <p className="text-lg font-bold">Price change</p>
+              {awaitingExtension && <span className="ml-auto rounded-full bg-primary-400 px-3 py-1 text-sm font-bold text-[#261a00]">+{formatMoney(job.extensionPrice)}</span>}
+            </div>
+            {awaitingExtension ? (
+              <p className="mt-1 text-sm text-slate-600">Sent to {customerFirst}. You can complete the job once they approve or decline it.</p>
+            ) : (
+              <>
+                <p className="mt-1 text-sm text-slate-600">Found more work than expected? Ask {customerFirst} to approve an extra amount.</p>
+                <div className="mt-3 flex gap-2">
+                  <label htmlFor="extension" className="sr-only">Additional amount</label>
+                  <input id="extension" type="number" min="0.01" step="0.01" value={extensionPrice} onChange={(e) => setExtensionPrice(e.target.value)} placeholder="Additional amount" className="field py-3" />
+                  <button onClick={requestExtension} disabled={actionLoading} className="btn-dark shrink-0 px-5 py-3">{actionLoading ? 'Sending…' : 'Send'}</button>
+                </div>
+              </>
+            )}
+          </section>
+        )}
+
+        <section className="glass-card p-4">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-lg font-bold">Job progress</h2>
+            <span className="text-xs font-semibold text-slate-600">Step {activeStep === -1 ? steps.length : activeStep + 1} of {steps.length}</span>
+          </div>
+          <ol className="space-y-1.5">
+            {steps.map((step, index) => {
+              const active = index === activeStep && !isClosed;
+              return (
+                <li key={step.label} className={`flex items-center gap-3 rounded-2xl p-2 ${active ? 'border border-white/60 bg-white/50' : ''}`}>
+                  <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full ${step.done ? 'bg-mint-200 text-mint-700' : active ? 'bg-primary-400 text-[#261a00]' : 'border border-slate-300/80 text-slate-400'}`}>
+                    <Icon name={step.done ? 'check' : step.icon} className="h-4 w-4" strokeWidth={step.done ? 2.5 : 1.8} />
+                  </span>
+                  <span className={`flex-1 text-[15px] ${step.done || active ? 'font-semibold' : 'text-slate-500'}`}>{step.label}</span>
+                  {active ? <span className="rounded-full bg-primary-400 px-2.5 py-0.5 text-xs font-bold text-[#261a00]">Active</span> : <span className="text-xs text-slate-500">{step.done ? formatTime(step.time) : 'Pending'}</span>}
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+
+        <section className="glass-card p-4">
+          <div className="flex items-center gap-3">
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-primary-400 text-[#261a00]"><Icon name={categoryIcon(job.category)} /></span>
+            <div>
+              <p className="eyebrow">Service</p>
+              <p className="font-bold">{categoryLabel(job.category)}</p>
+            </div>
+          </div>
+          <p className="mt-3 whitespace-pre-wrap text-[15px] leading-7 text-slate-700">{job.description}</p>
+          <dl className="mt-3 divide-y divide-white/70 border-t border-white/70 text-sm">
+            <div className="flex justify-between py-2.5"><dt className="text-slate-600">Base estimate (indicative)</dt><dd className="font-semibold">{formatMoney(job.basePrice)}</dd></div>
+            {job.extensionPrice ? <div className="flex justify-between py-2.5"><dt className="text-slate-600">Extra work</dt><dd className="font-semibold">+{formatMoney(job.extensionPrice)}</dd></div> : null}
+            {job.finalPrice ? <div className="flex justify-between py-2.5"><dt className="font-semibold">Agreed total</dt><dd className="font-bold">{formatMoney(job.finalPrice)}</dd></div> : null}
+          </dl>
+        </section>
+
+        {job.status === 'COMPLETED' && isMyJob && job.customerRating ? (
+          <section className="glass-card p-4">
+            <p className="font-bold">{customerFirst}&apos;s review</p>
+            <div className="mt-1"><Stars value={job.customerRating} className="h-5 w-5" /></div>
+            {job.customerReview && <p className="mt-2 text-sm text-slate-700">{job.customerReview}</p>}
+          </section>
+        ) : null}
+      </div>
+
+      {(job.status === 'PENDING' && (!job.handyman || isMyJob)) || (isMyJob && (job.status === 'ACCEPTED' || job.status === 'IN_PROGRESS')) ? (
+        <div className="fixed inset-x-0 bottom-0 z-40 px-5 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <div className="mx-auto flex max-w-md gap-2 rounded-[2rem] border border-white/70 bg-[#fdf6e3]/90 p-2 shadow-[0_12px_40px_rgba(18,28,42,.14)] backdrop-blur-xl md:max-w-xl">
+            {job.status === 'PENDING' && (
+              <>
+                {isMyJob && <button onClick={rejectJob} disabled={actionLoading} className="btn-secondary px-5">Decline</button>}
+                <button onClick={acceptJob} disabled={actionLoading} className="btn-primary flex-1">
+                  {actionLoading ? 'Accepting…' : job.handyman ? 'Accept request' : 'Accept job'}
+                </button>
+              </>
+            )}
+            {job.status === 'ACCEPTED' && (
+              <button onClick={startJob} disabled={actionLoading} className="btn-primary flex-1">{actionLoading ? 'Starting…' : <>I&apos;ve arrived · Start job</>}</button>
+            )}
+            {job.status === 'IN_PROGRESS' && (
+              <button onClick={completeJob} disabled={actionLoading || awaitingExtension} className="btn-primary flex-1">
+                {awaitingExtension ? 'Waiting for price approval' : actionLoading ? 'Completing…' : <><Icon name="checkCircle" />Mark job complete</>}
+              </button>
             )}
           </div>
         </div>
-      </div>
-    </main>
+      ) : null}
+
+      {showChat && (
+        <Chat
+          jobId={jobId}
+          peerName={job.customer.name}
+          subtitle={`${statusLabel(job.status)} · ${categoryLabel(job.category)}`}
+          quickReplies={job.status === 'ACCEPTED' ? ['On my way', 'I have arrived', 'Running a few minutes late'] : ['Work is going well', 'Almost done', 'Please check the work']}
+          onClose={() => setShowChat(false)}
+        />
+      )}
+    </Screen>
   );
 }
-
-

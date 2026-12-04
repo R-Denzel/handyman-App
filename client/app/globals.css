@@ -3,11 +3,8 @@
 @tailwind utilities;
 
 :root {
-  --ink: #0f172a;
-  --muted: #64748b;
-  --surface: #ffffff;
-  --canvas: #f7f8fa;
-  --primary: #ea580c;
+  --ink: #121c2a;
+  --muted: #4f4633;
 }
 
 * {
@@ -21,7 +18,7 @@ html {
 body {
   margin: 0;
   color: var(--ink);
-  background: var(--canvas);
+  background: #eef5f1;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -38,10 +35,55 @@ a {
 }
 
 ::selection {
-  background: #fed7aa;
-  color: #431407;
+  background: #fbbf24;
+  color: #261a00;
 }
 
+/* Design system from the Stitch mobile screens */
+@layer components {
+  .hm-backdrop {
+    background: linear-gradient(160deg, #a9cec1 0%, #d1ebe1 28%, #eef1f4 55%, #f6e7c1 80%, #f3d48a 100%);
+  }
+  .glass-card {
+    @apply rounded-3xl border border-white/60 bg-white/50 shadow-glass backdrop-blur-xl;
+  }
+  .glass-circle {
+    @apply grid h-11 w-11 shrink-0 place-items-center rounded-full border border-white/60 bg-white/45 text-ink backdrop-blur-lg transition hover:bg-white/70 active:scale-95;
+  }
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-full bg-primary-400 px-6 py-3.5 text-[15px] font-bold text-[#261a00] shadow-amber transition hover:bg-primary-300 active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none;
+  }
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-full border border-white/80 bg-white/70 px-6 py-3.5 text-[15px] font-bold text-ink transition hover:bg-white active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-dark {
+    @apply inline-flex items-center justify-center gap-2 rounded-full bg-ink px-6 py-3.5 text-[15px] font-bold text-white transition hover:bg-slate-800 active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .field {
+    @apply w-full rounded-2xl border border-white/80 bg-white/75 px-4 py-3.5 text-[15px] text-ink placeholder:text-slate-400 transition focus:border-primary-400 focus:outline-none focus:ring-4 focus:ring-primary-200/60;
+  }
+  .field-label {
+    @apply mb-1.5 block text-sm font-semibold text-slate-700;
+  }
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-full border border-white/80 bg-white/60 px-3.5 py-2 text-sm font-semibold text-slate-700 transition hover:bg-white;
+  }
+  .chip-active {
+    @apply border-primary-400 bg-primary-400 text-[#261a00] hover:bg-primary-300;
+  }
+  .eyebrow {
+    @apply text-[11px] font-bold uppercase tracking-[.14em] text-slate-500;
+  }
+  .pill-live {
+    @apply inline-flex items-center gap-1.5 rounded-full bg-mint-200/80 px-2.5 py-1 text-xs font-bold text-mint-700;
+  }
+  .alert-error {
+    @apply rounded-2xl border border-red-200 bg-red-50/90 px-4 py-3 text-sm font-semibold text-red-700;
+  }
+  .alert-success {
+    @apply rounded-2xl border border-mint-200 bg-mint-50/90 px-4 py-3 text-sm font-semibold text-mint-700;
+  }
+}
 
 /* Handymen map (Leaflet) */
 .hm-marker { background: none; border: 0; }
@@ -52,11 +94,11 @@ a {
 }
 .hm-pin {
   display: grid; place-items: center; border-radius: 9999px;
-  background: #ea580c; border: 3px solid #fff;
+  background: #fbbf24; color: #261a00; border: 3px solid #fff;
   box-shadow: 0 4px 12px rgba(15, 23, 42, .28);
   cursor: pointer;
 }
-.hm-pin-selected { background: #0f172a; }
+.hm-pin-selected { background: #121c2a; color: #fbbf24; }
 .hm-you {
   position: relative; width: 22px; height: 22px; border-radius: 9999px;
   background: rgba(37, 99, 235, .18);

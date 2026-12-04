@@ -2,10 +2,12 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import Link from 'next/link';
 import api from '@/lib/api';
 import { useAuthStore } from '@/lib/store';
 import Map from '@/components/Map';
+import { Screen, TopBar } from '@/components/ui/Screen';
+import Icon from '@/components/ui/Icon';
+import { CATEGORIES } from '@/lib/jobs';
 
 const DESCRIPTION_LIMIT = 1000;
 
@@ -16,18 +18,6 @@ const QUICK_STARTS = [
   'Door or cabinet repair',
   'AC not cooling',
   'Room needs painting',
-];
-
-const CATEGORIES: Array<{ value: string; label: string }> = [
-  { value: 'PLUMBING', label: 'Plumbing' },
-  { value: 'ELECTRICAL', label: 'Electrical' },
-  { value: 'CARPENTRY', label: 'Carpentry' },
-  { value: 'PAINTING', label: 'Painting' },
-  { value: 'APPLIANCE_REPAIR', label: 'Appliance repair' },
-  { value: 'HVAC', label: 'Heating and cooling' },
-  { value: 'TILING', label: 'Tiling' },
-  { value: 'TAILORING', label: 'Tailoring' },
-  { value: 'GENERAL', label: 'General / other' },
 ];
 
 export default function CreateJobPage() {
@@ -52,6 +42,18 @@ export default function CreateJobPage() {
 
     detectLocation();
   }, [authReady, user, router]);
+
+  // Prefill from the home screen search box or a category tile.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const text = params.get('q');
+    const preset = params.get('category');
+    if (text) setDescription(text.slice(0, DESCRIPTION_LIMIT));
+    if (preset && CATEGORIES.some((item) => item.value === preset)) {
+      setCategory(preset);
+      setCategoryTouched(true);
+    }
+  }, []);
 
   const [locating, setLocating] = useState(false);
   const [category, setCategory] = useState('');
@@ -235,276 +237,184 @@ export default function CreateJobPage() {
   const canSubmit = descriptionReady && locationReady && !loading;
   const categoryLabel = CATEGORIES.find((item) => item.value === category)?.label;
 
+  const sectionNumber = (done: boolean, n: number) => (
+    <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-sm font-bold ${done ? 'bg-mint-200 text-mint-700' : 'bg-primary-400 text-[#261a00]'}`}>
+      {done ? <Icon name="check" className="h-4 w-4" strokeWidth={2.5} /> : n}
+    </span>
+  );
+
   return (
-    <main className="min-h-screen bg-[#f7f8fa]">
-      <header className="border-b border-slate-200 bg-white px-5 py-4">
-        <div className="mx-auto flex max-w-6xl items-center justify-between">
-          <button onClick={() => router.back()} className="flex items-center gap-2 text-sm font-bold text-slate-600 hover:text-primary-700">← Back</button>
-          <Link href="/" className="flex items-center gap-2">
-            <div className="grid h-8 w-8 place-items-center rounded-lg bg-primary-600 text-sm font-black text-white">H</div>
-            <span className="font-black">Handy</span>
-          </Link>
-        </div>
-      </header>
+    <Screen>
+      <TopBar back title="New request" subtitle="Tell us what needs fixing" />
 
-      <div className="mx-auto max-w-6xl px-5 py-8 md:py-10">
-        <div className="mb-8 max-w-2xl">
-          <div className="inline-flex items-center gap-2 rounded-full border border-orange-100 bg-orange-50 px-3 py-1.5 text-xs font-bold uppercase tracking-[.14em] text-primary-700">
-            <span className="h-2 w-2 rounded-full bg-primary-500" />
-            New service request
-          </div>
-          <h1 className="mt-4 text-3xl font-black tracking-tight text-slate-950 md:text-4xl">What needs fixing?</h1>
-          <p className="mt-2 text-slate-500">Tell us about the problem and where it is. We&apos;ll suggest the right trade and show you professionals nearby who offer it.</p>
-        </div>
+      {error && <div role="alert" className="alert-error mb-4">{error}</div>}
 
-        {error && (
-          <div role="alert" className="mb-6 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
-            <span aria-hidden className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-red-100 text-xs font-black">!</span>
-            {error}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="grid gap-6 lg:grid-cols-[1fr_360px]">
-          <div className="space-y-6">
-            {/* Step 1: the problem */}
-            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,.04)] md:p-7">
-              <div className="flex items-start gap-4">
-                <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl text-sm font-black ${descriptionReady ? 'bg-teal-50 text-teal-700' : 'bg-orange-50 text-primary-700'}`}>{descriptionReady ? '✓' : '1'}</span>
-                <div>
-                  <h2 className="text-lg font-black text-slate-950">Describe the problem</h2>
-                  <p className="mt-0.5 text-sm text-slate-500">Include what&apos;s wrong, where in the home, and how long it&apos;s been happening.</p>
-                </div>
-              </div>
-
-              <div className="mt-5 rounded-xl border border-slate-200 transition focus-within:border-primary-500 focus-within:ring-4 focus-within:ring-orange-100">
-                <label htmlFor="description" className="sr-only">Describe the problem</label>
-                <textarea
-                  id="description"
-                  rows={5}
-                  maxLength={DESCRIPTION_LIMIT}
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  className="block w-full resize-none rounded-t-xl border-0 bg-transparent px-4 py-3.5 text-[15px] leading-7 text-slate-900 placeholder:text-slate-400 focus:outline-none"
-                  placeholder="e.g. The kitchen sink pipe has been leaking under the cabinet since yesterday, and water is pooling on the floor."
-                />
-                <div className="flex items-center justify-between gap-3 rounded-b-xl border-t border-slate-100 bg-slate-50/70 px-3 py-2.5">
-                  <button
-                    type="button"
-                    onClick={recording ? stopRecording : startRecording}
-                    aria-pressed={recording}
-                    className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-extrabold transition ${
-                      recording
-                        ? 'bg-red-600 text-white hover:bg-red-700'
-                        : 'border border-slate-200 bg-white text-slate-700 hover:border-primary-200 hover:text-primary-700'
-                    }`}
-                  >
-                    {recording ? (
-                      <><span className="h-2 w-2 animate-pulse rounded-full bg-white" />Listening… tap to stop</>
-                    ) : (
-                      <><svg aria-hidden viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>Describe by voice</>
-                    )}
-                  </button>
-                  <span className={`text-xs font-semibold ${description.length > DESCRIPTION_LIMIT * 0.9 ? 'text-amber-700' : 'text-slate-400'}`}>
-                    {description.length}/{DESCRIPTION_LIMIT}
-                  </span>
-                </div>
-              </div>
-
-              <div className="mt-4">
-                <p className="text-xs font-bold uppercase tracking-[.12em] text-slate-400">Common requests</p>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {QUICK_STARTS.map((item) => (
-                    <button
-                      key={item}
-                      type="button"
-                      onClick={() => addQuickStart(item)}
-                      className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-600 transition hover:border-primary-200 hover:bg-orange-50 hover:text-primary-700"
-                    >
-                      + {item}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </section>
-
-            {/* Step 2: service type */}
-            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,.04)] md:p-7">
-              <div className="flex items-start gap-4">
-                <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl text-sm font-black ${categoryReady ? 'bg-teal-50 text-teal-700' : 'bg-orange-50 text-primary-700'}`}>{categoryReady ? '✓' : '2'}</span>
-                <div>
-                  <h2 className="text-lg font-black text-slate-950">Service type</h2>
-                  <p className="mt-0.5 text-sm text-slate-500">
-                    {suggesting
-                      ? 'Suggesting a service type…'
-                      : suggestedCategory
-                        ? 'We suggested one from your description. Change it if it doesn\'t look right.'
-                        : 'Pick the trade that fits best, or we\'ll suggest one from your description.'}
-                  </p>
-                </div>
-              </div>
-              <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Service type">
-                {CATEGORIES.map((item) => {
-                  const selected = category === item.value;
-                  return (
-                    <button
-                      key={item.value}
-                      type="button"
-                      role="radio"
-                      aria-checked={selected}
-                      onClick={() => { setCategory(item.value); setCategoryTouched(true); }}
-                      className={`relative rounded-xl border px-3 py-3 text-left text-sm font-bold transition ${
-                        selected
-                          ? 'border-primary-500 bg-orange-50 text-primary-800 ring-4 ring-orange-100'
-                          : 'border-slate-200 text-slate-700 hover:border-primary-200 hover:bg-orange-50/50'
-                      }`}
-                    >
-                      {item.label}
-                      {suggestedCategory === item.value && (
-                        <span className="mt-1 block text-[11px] font-extrabold uppercase tracking-[.08em] text-primary-600">Suggested</span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-
-            {/* Step 3: location */}
-            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,.04)] md:p-7">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="flex items-start gap-4">
-                  <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl text-sm font-black ${locationReady ? 'bg-teal-50 text-teal-700' : 'bg-orange-50 text-primary-700'}`}>{locationReady ? '✓' : '3'}</span>
-                  <div>
-                    <h2 className="text-lg font-black text-slate-950">Job location</h2>
-                    <p className="mt-0.5 text-sm text-slate-500">We only share the exact address with the professional you choose.</p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={detectLocation}
-                  disabled={locating}
-                  className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-extrabold text-slate-700 hover:border-primary-200 hover:text-primary-700 disabled:opacity-60"
-                >
-                  <svg aria-hidden viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3" /><circle cx="12" cy="12" r="7" /></svg>
-                  {locating ? 'Locating…' : 'Use my current location'}
-                </button>
-              </div>
-
-              <div className="mt-5">
-                <label htmlFor="address" className="mb-2 block text-sm font-bold text-slate-700">
-                  Address <span className="font-semibold text-slate-400">(optional)</span>
-                </label>
-                <input
-                  id="address"
-                  type="text"
-                  autoComplete="street-address"
-                  placeholder="Street, house or apartment number, area"
-                  value={address}
-                  onChange={(e) => setAddress(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-primary-500 focus:outline-none focus:ring-4 focus:ring-orange-100"
-                />
-              </div>
-
-              <div className="mt-4 overflow-hidden rounded-xl border border-slate-200">
-                {location ? (
-                  <Map
-                    center={location}
-                    onLocationSelect={(loc) => {
-                      setLocation(loc);
-                      setLocationInputs({ latitude: String(loc.lat), longitude: String(loc.lng) });
-                      setLocationError('');
-                    }}
-                    height="280px"
-                  />
-                ) : (
-                  <div className="grid h-48 place-items-center bg-slate-50 p-5 text-center">
-                    <div>
-                      <p className="text-sm font-extrabold text-slate-700">{locating ? 'Finding your location…' : 'No location set yet'}</p>
-                      <p className="mt-1 text-xs text-slate-500">Use your current location, or enter coordinates below.</p>
-                    </div>
-                  </div>
-                )}
-              </div>
-              {location && (
-                <p className="mt-2 text-xs text-slate-500">Pinned at {location.lat.toFixed(5)}, {location.lng.toFixed(5)}.{process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ? ' Click the map to move the pin.' : ''}</p>
-              )}
-              {locationError && <p role="status" className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">{locationError}</p>}
-
-              <details className="group mt-4" open={!location && !locating}>
-                <summary className="cursor-pointer list-none text-sm font-bold text-slate-600 hover:text-primary-700">
-                  <span className="inline-block transition group-open:rotate-90">›</span> Enter coordinates manually
-                </summary>
-                <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                  <label className="text-xs font-bold text-slate-600">
-                    Latitude
-                    <input
-                      type="number"
-                      step="any"
-                      value={locationInputs.latitude}
-                      onChange={(event) => updateLocationInputs('latitude', event.target.value)}
-                      placeholder="e.g. 37.7749"
-                      className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-normal text-slate-900 focus:border-primary-500 focus:outline-none focus:ring-4 focus:ring-orange-100"
-                    />
-                  </label>
-                  <label className="text-xs font-bold text-slate-600">
-                    Longitude
-                    <input
-                      type="number"
-                      step="any"
-                      value={locationInputs.longitude}
-                      onChange={(event) => updateLocationInputs('longitude', event.target.value)}
-                      placeholder="e.g. -122.4194"
-                      className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-normal text-slate-900 focus:border-primary-500 focus:outline-none focus:ring-4 focus:ring-orange-100"
-                    />
-                  </label>
-                </div>
-              </details>
-            </section>
+      <form onSubmit={handleSubmit} className="space-y-4 pb-28">
+        {/* Step 1: the problem */}
+        <section className="glass-card p-5">
+          <div className="flex items-center gap-3">
+            {sectionNumber(descriptionReady, 1)}
+            <div>
+              <h2 className="text-lg font-bold">Describe the problem</h2>
+              <p className="text-sm text-slate-600">What&apos;s wrong, where, and since when.</p>
+            </div>
           </div>
 
-          {/* Summary */}
-          <aside className="h-fit space-y-4 lg:sticky lg:top-6">
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,.04)]">
-              <p className="text-xs font-bold uppercase tracking-[.14em] text-slate-400">Request summary</p>
-              <dl className="mt-4 divide-y divide-slate-100 text-sm">
-                <div className="flex items-start justify-between gap-4 pb-3">
-                  <dt className="font-bold text-slate-500">Problem</dt>
-                  <dd className={`max-w-[200px] text-right font-semibold ${descriptionReady ? 'line-clamp-2 text-slate-900' : 'text-slate-400'}`}>{descriptionReady ? description.trim() : 'Not described yet'}</dd>
-                </div>
-                <div className="flex items-start justify-between gap-4 py-3">
-                  <dt className="font-bold text-slate-500">Location</dt>
-                  <dd className={`max-w-[200px] text-right font-semibold ${locationReady ? 'text-slate-900' : 'text-slate-400'}`}>
-                    {address.trim() || (location ? `${location.lat.toFixed(3)}, ${location.lng.toFixed(3)}` : 'Not set')}
-                  </dd>
-                </div>
-                <div className="flex items-start justify-between gap-4 pt-3">
-                  <dt className="font-bold text-slate-500">Service type</dt>
-                  <dd className={`text-right font-semibold ${categoryLabel ? 'text-slate-900' : 'text-slate-400'}`}>{categoryLabel || 'Suggested from your description'}</dd>
-                </div>
-              </dl>
+          <div className="mt-4 overflow-hidden rounded-2xl border border-white/80 bg-white/75 transition focus-within:border-primary-400 focus-within:ring-4 focus-within:ring-primary-200/60">
+            <label htmlFor="description" className="sr-only">Describe the problem</label>
+            <textarea
+              id="description"
+              rows={5}
+              maxLength={DESCRIPTION_LIMIT}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              className="block w-full resize-none border-0 bg-transparent px-4 py-3.5 text-[15px] leading-7 placeholder:text-slate-400 focus:outline-none"
+              placeholder="e.g. The kitchen sink pipe has been leaking under the cabinet since yesterday."
+            />
+            <div className="flex items-center justify-between gap-3 border-t border-slate-100 px-3 py-2">
               <button
-                type="submit"
-                disabled={!canSubmit}
-                className="mt-5 w-full rounded-xl bg-primary-600 py-3.5 text-sm font-extrabold text-white shadow-[0_10px_24px_rgba(234,88,12,.16)] transition hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none"
+                type="button"
+                onClick={recording ? stopRecording : startRecording}
+                aria-pressed={recording}
+                className={`inline-flex items-center gap-2 rounded-full px-3.5 py-2 text-sm font-semibold transition ${recording ? 'bg-red-600 text-white' : 'bg-white text-slate-700 hover:bg-primary-50'}`}
               >
-                {loading ? 'Submitting request…' : 'Submit request'}
+                {recording ? <><span className="h-2 w-2 animate-pulse rounded-full bg-white" />Listening… tap to stop</> : <><Icon name="mic" className="h-4 w-4" />Describe by voice</>}
               </button>
-              <p className="mt-3 text-center text-xs leading-5 text-slate-500">
-                {canSubmit || loading ? 'The professional confirms the price with you. Any extra cost needs your approval.' : `Add ${!descriptionReady ? 'a description' : ''}${!descriptionReady && !locationReady ? ' and ' : ''}${!locationReady ? 'the job location' : ''} to continue.`}
+              <span className={`text-xs font-medium ${description.length > DESCRIPTION_LIMIT * 0.9 ? 'text-primary-700' : 'text-slate-400'}`}>
+                {description.length}/{DESCRIPTION_LIMIT}
+              </span>
+            </div>
+          </div>
+
+          <div className="mt-4 flex gap-2 overflow-x-auto pb-1">
+            {QUICK_STARTS.map((item) => (
+              <button key={item} type="button" onClick={() => addQuickStart(item)} className="chip shrink-0 text-xs">
+                <Icon name="plus" className="h-3.5 w-3.5" />{item}
+              </button>
+            ))}
+          </div>
+        </section>
+
+        {/* Step 2: service type */}
+        <section className="glass-card p-5">
+          <div className="flex items-center gap-3">
+            {sectionNumber(categoryReady, 2)}
+            <div>
+              <h2 className="text-lg font-bold">Service type</h2>
+              <p className="text-sm text-slate-600">
+                {suggesting ? 'Suggesting a service type…' : suggestedCategory ? 'Suggested from your description. Change it if needed.' : 'Pick one, or we\'ll suggest it from your description.'}
               </p>
             </div>
+          </div>
+          <div className="mt-4 grid grid-cols-3 gap-2" role="radiogroup" aria-label="Service type">
+            {CATEGORIES.map((item) => {
+              const selected = category === item.value;
+              return (
+                <button
+                  key={item.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => { setCategory(item.value); setCategoryTouched(true); }}
+                  className={`relative flex flex-col items-center gap-1.5 rounded-2xl border px-2 py-3 text-center text-xs font-semibold transition ${
+                    selected ? 'border-primary-400 bg-primary-400 text-[#261a00] shadow-amber' : 'border-white/80 bg-white/60 text-slate-700 hover:bg-white'
+                  }`}
+                >
+                  <Icon name={item.icon} className="h-6 w-6" />
+                  {item.label}
+                  {suggestedCategory === item.value && (
+                    <span className={`absolute -top-2 right-1 rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide ${selected ? 'bg-ink text-primary-300' : 'bg-mint-200 text-mint-700'}`}>Suggested</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </section>
 
-
-            <div className="rounded-2xl border border-slate-200 bg-white p-5">
-              <p className="text-xs font-bold uppercase tracking-[.14em] text-slate-400">What happens next</p>
-              <ol className="mt-4 space-y-4 text-sm">
-                <li className="flex gap-3"><span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-orange-50 text-xs font-black text-primary-700">1</span><p><strong>We notify nearby pros</strong><br /><span className="text-slate-500">Only those who offer this service.</span></p></li>
-                <li className="flex gap-3"><span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-blue-50 text-xs font-black text-blue-700">2</span><p><strong>You choose a handyman</strong><br /><span className="text-slate-500">Compare ratings and distance.</span></p></li>
-                <li className="flex gap-3"><span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-teal-50 text-xs font-black text-teal-700">3</span><p><strong>Track the work live</strong><br /><span className="text-slate-500">Chat and follow progress.</span></p></li>
-              </ol>
+        {/* Step 3: location */}
+        <section className="glass-card p-5">
+          <div className="flex items-center gap-3">
+            {sectionNumber(locationReady, 3)}
+            <div>
+              <h2 className="text-lg font-bold">Job location</h2>
+              <p className="text-sm text-slate-600">Only the handyman you choose sees the exact address.</p>
             </div>
-          </aside>
-        </form>
-      </div>
-    </main>
+          </div>
+
+          <button type="button" onClick={detectLocation} disabled={locating} className="btn-secondary mt-4 w-full py-3 text-sm">
+            <Icon name="navigate" className="h-4 w-4" />
+            {locating ? 'Locating…' : 'Use my current location'}
+          </button>
+
+          <div className="mt-3">
+            <label htmlFor="address" className="field-label">Address <span className="font-normal text-slate-500">(optional)</span></label>
+            <input
+              id="address"
+              type="text"
+              autoComplete="street-address"
+              placeholder="Street, house number, area"
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+              className="field"
+            />
+          </div>
+
+          <div className="mt-3 overflow-hidden rounded-2xl border border-white/70">
+            {location ? (
+              <Map
+                center={location}
+                onLocationSelect={(loc) => {
+                  setLocation(loc);
+                  setLocationInputs({ latitude: String(loc.lat), longitude: String(loc.lng) });
+                  setLocationError('');
+                }}
+                height="220px"
+              />
+            ) : (
+              <div className="grid h-40 place-items-center bg-white/40 p-5 text-center">
+                <div>
+                  <Icon name="pin" className="mx-auto h-7 w-7 text-slate-500" />
+                  <p className="mt-1 text-sm font-bold">{locating ? 'Finding your location…' : 'No location set yet'}</p>
+                  <p className="text-xs text-slate-600">Use your current location, or enter coordinates below.</p>
+                </div>
+              </div>
+            )}
+          </div>
+          {location && (
+            <p className="mt-2 text-xs text-slate-600">Pinned at {location.lat.toFixed(5)}, {location.lng.toFixed(5)}.{process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ? ' Tap the map to move the pin.' : ''}</p>
+          )}
+          {locationError && <p role="status" className="mt-3 rounded-2xl bg-primary-50/90 px-3 py-2 text-sm text-primary-800">{locationError}</p>}
+
+          <details className="group mt-3" open={!location && !locating}>
+            <summary className="cursor-pointer list-none text-sm font-semibold text-slate-700 hover:text-primary-700">
+              <span className="inline-block transition group-open:rotate-90">›</span> Enter coordinates manually
+            </summary>
+            <div className="mt-3 grid grid-cols-2 gap-3">
+              <label className="text-xs font-semibold text-slate-600">
+                Latitude
+                <input type="number" step="any" value={locationInputs.latitude} onChange={(event) => updateLocationInputs('latitude', event.target.value)} placeholder="e.g. 0.3476" className="field mt-1 py-2.5 text-sm" />
+              </label>
+              <label className="text-xs font-semibold text-slate-600">
+                Longitude
+                <input type="number" step="any" value={locationInputs.longitude} onChange={(event) => updateLocationInputs('longitude', event.target.value)} placeholder="e.g. 32.5825" className="field mt-1 py-2.5 text-sm" />
+              </label>
+            </div>
+          </details>
+        </section>
+
+        <div className="fixed inset-x-0 bottom-0 z-40 px-5 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <div className="mx-auto max-w-md rounded-[2rem] border border-white/70 bg-[#fdf6e3]/90 p-2 shadow-[0_12px_40px_rgba(18,28,42,.14)] backdrop-blur-xl md:max-w-xl">
+            <button type="submit" disabled={!canSubmit} className="btn-primary w-full">
+              {loading ? 'Sending request…' : <>Request a handyman <Icon name="arrowRight" /></>}
+            </button>
+            <p className="px-3 pb-1 pt-2 text-center text-xs text-slate-600">
+              {canSubmit || loading
+                ? `${categoryLabel ? categoryLabel + ' · ' : ''}The handyman confirms the price with you. Extra costs need your approval.`
+                : `Add ${!descriptionReady ? 'a description' : ''}${!descriptionReady && !locationReady ? ' and ' : ''}${!locationReady ? 'the job location' : ''} to continue.`}
+            </p>
+          </div>
+        </div>
+      </form>
+    </Screen>
   );
 }

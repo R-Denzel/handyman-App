@@ -258,10 +258,22 @@ router.get('/me', authenticate, async (req, res) => {
 router.put('/location', authenticate, async (req, res) => {
   try {
     const { latitude, longitude, address } = req.body;
+    const lat = Number(latitude);
+    const lng = Number(longitude);
+    if (
+      latitude === null || latitude === undefined || longitude === null || longitude === undefined ||
+      !Number.isFinite(lat) || !Number.isFinite(lng) ||
+      lat < -90 || lat > 90 || lng < -180 || lng > 180
+    ) {
+      return res.status(400).json({ error: 'Enter a valid latitude and longitude' });
+    }
+    if (address !== undefined && address !== null && (typeof address !== 'string' || address.length > 300)) {
+      return res.status(400).json({ error: 'Address must be text of up to 300 characters' });
+    }
 
     const user = await prisma.user.update({
       where: { id: req.user.id },
-      data: { latitude, longitude, address },
+      data: { latitude: lat, longitude: lng, address: typeof address === 'string' ? address.trim() : undefined },
       select: {
         id: true,
         latitude: true,
