@@ -31,7 +31,31 @@ router.get('/:id', async (req, res) => {
       return res.status(404).json({ error: 'Handyman not found' });
     }
 
-    res.json(handyman);
+    const reviews = await prisma.job.findMany({
+      where: { handymanId: id, customerRating: { not: null } },
+      select: {
+        id: true,
+        category: true,
+        customerRating: true,
+        customerReview: true,
+        ratedAt: true,
+        customer: { select: { name: true } },
+      },
+      orderBy: { ratedAt: 'desc' },
+      take: 20,
+    });
+    const ratingCount = await prisma.job.count({
+      where: { handymanId: id, customerRating: { not: null } },
+    });
+
+    res.json({
+      ...handyman,
+      ratingCount,
+      reviews: reviews.map(({ customer, ...review }) => ({
+        ...review,
+        customerName: customer.name.split(' ')[0],
+      })),
+    });
   } catch (error) {
     console.error('Get handyman error:', error);
     res.status(500).json({ error: 'Internal server error' });

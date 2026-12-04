@@ -33,6 +33,8 @@ interface Job {
   acceptedAt?: string;
   startedAt?: string;
   completedAt?: string;
+  customerRating?: number | null;
+  customerReview?: string | null;
 }
 
 export default function HandymanJobDetailPage() {
@@ -62,9 +64,14 @@ export default function HandymanJobDetailPage() {
     const socket = getSocket();
     const joinJob = () => socket.emit('join-job', jobId);
     const handleJobStatus = (data: Job) => {
-      if (data.id === jobId) {
-        setJob(data);
-      }
+      if (data.id !== jobId) return;
+      setJob((previous) => {
+        if (previous?.extensionPrice && !data.extensionPrice && !data.finalPrice && data.status === 'IN_PROGRESS') {
+          setActionSuccess('');
+          setActionError('The customer declined the additional amount. You can propose a different one or complete the job at the base price.');
+        }
+        return data;
+      });
     };
     socket.on('connect', joinJob);
     socket.on('job-status-changed', handleJobStatus);
@@ -322,6 +329,16 @@ export default function HandymanJobDetailPage() {
                 )}
               </div>
             </section>
+
+            {job.status === 'COMPLETED' && isMyJob && job.customerRating && (
+              <section className="rounded-2xl border border-slate-200 bg-white p-5 md:p-6">
+                <h2 className="text-xl font-black">Customer review</h2>
+                <p className="mt-2 text-lg text-amber-500" aria-label={`${job.customerRating} out of 5 stars`}>
+                  {'★'.repeat(job.customerRating)}<span className="text-slate-300">{'★'.repeat(5 - job.customerRating)}</span>
+                </p>
+                {job.customerReview && <p className="mt-1 text-sm text-slate-600">{job.customerReview}</p>}
+              </section>
+            )}
 
             <section className="rounded-2xl border border-slate-200 bg-white p-5 md:p-6">
               <h2 className="mb-4 text-xl font-black">Job location</h2>

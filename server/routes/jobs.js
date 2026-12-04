@@ -489,6 +489,114 @@ router.post('/:jobId/approve-extension', authenticate, authorize('CUSTOMER'), as
   }
 });
 
+// Decline a requested price extension (Customer). The handyman can request a new amount.
+router.post('/:jobId/decline-extension', authenticate, authorize('CUSTOMER'), async (req, res) => {
+  try {
+    const { jobId } = req.params;
+    const declined = await prisma.job.updateMany({
+      where: {
+        id: jobId,
+        customerId: req.user.id,
+        status: 'IN_PROGRESS',
+        extensionPrice: { not: null },
+        finalPrice: null,
+      },
+      data: { extensionPrice: null },
+    });
+
+    if (declined.count === 0) {
+      const job = await prisma.job.findUnique({ where: { id: jobId } });
+      if (!job || job.customerId !== req.user.id) {
+        return res.status(403).json({ error: 'Access denied' });
+      }
+      return res.status(400).json({ error: 'No extension requested' });
+    }
+
+    const updatedJob = await prisma.job.findUnique({
+      where: { id: jobId },
+      include: {
+        customer: { select: { id: true, name: true, email: true, phone: true, avatar: true } },
+        handyman: { select: { id: true, name: true, email: true, phone: true, avatar: true } },
+      },
+    });
+
+    emitJobUpdate(req, updatedJob);
+    res.json(updatedJob);
+  } catch (error) {
+    console.error('Decline extension error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// Rate and review a completed job (Customer, once per job).
+router.post('/:jobId/rate', authenticate, authorize('CUSTOMER'), async (req, res) => {
+  try {
+    const { jobId } = req.params;
+    const { rating } = req.body;
+    const review = typeof req.body.review === 'string' ? req.body.review.trim() : '';
+
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+      return res.status(400).json({ error: 'Rating must be a whole number from 1 to 5' });
+    }
+    if (req.body.review !== undefined && req.body.review !== null && typeof req.body.review !== 'string') {
+      return res.status(400).json({ error: 'Review must be text' });
+    }
+    if (review.length > 1000) {
+      return res.status(400).json({ error: 'Reviews must be 1,000 characters or fewer' });
+    }
+
+    const updatedJob = await prisma.$transaction(async (tx) => {
+      const rated = await tx.job.updateMany({
+        where: {
+          id: jobId,
+          customerId: req.user.id,
+          status: 'COMPLETED',
+          handymanId: { not: null },
+          customerRating: null,
+        },
+        data: {
+          customerRating: rating,
+          customerReview: review || null,
+          ratedAt: new Date(),
+        },
+      });
+      if (rated.count === 0) return null;
+
+      const job = await tx.job.findUnique({ where: { id: jobId } });
+      const stats = await tx.job.aggregate({
+        where: { handymanId: job.handymanId, customerRating: { not: null } },
+        _avg: { customerRating: true },
+      });
+      await tx.user.update({
+        where: { id: job.handymanId },
+        data: { rating: Math.round((stats._avg.customerRating || 0) * 10) / 10 },
+      });
+
+      return tx.job.findUnique({
+        where: { id: jobId },
+        include: {
+          customer: { select: { id: true, name: true, email: true, phone: true, avatar: true } },
+          handyman: { select: { id: true, name: true, email: true, phone: true, avatar: true, rating: true } },
+        },
+      });
+    });
+
+    if (!updatedJob) {
+      const job = await prisma.job.findUnique({ where: { id: jobId } });
+      if (!job) return res.status(404).json({ error: 'Job not found' });
+      if (job.customerId !== req.user.id) return res.status(403).json({ error: 'Access denied' });
+      if (job.customerRating !== null) return res.status(409).json({ error: 'You have already rated this job' });
+      return res.status(400).json({ error: 'Only completed jobs can be rated' });
+    }
+
+    emitJobUpdate(req, updatedJob);
+    res.json(updatedJob);
+  } catch (error) {
+    console.error('Rate job error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
 // Complete job
 router.post('/:jobId/complete', authenticate, authorize('HANDYMAN'), async (req, res) => {
   try {

@@ -31,6 +31,18 @@ export default function HandymanProfilePage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [reviewSummary, setReviewSummary] = useState<{
+    rating: number;
+    ratingCount: number;
+    reviews: Array<{ id: string; category: string; customerRating: number; customerReview: string | null; ratedAt: string; customerName: string }>;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!user?.id || user.role !== 'HANDYMAN') return;
+    api.get(`/handymen/${user.id}`)
+      .then((response) => setReviewSummary(response.data))
+      .catch((err) => console.error('Failed to load reviews:', err));
+  }, [user?.id, user?.role]);
 
   useEffect(() => {
     if (!authReady) return;
@@ -242,6 +254,34 @@ export default function HandymanProfilePage() {
             {loading ? 'Updating...' : 'Update Profile'}
           </button>
         </form>
+
+        <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-5 md:p-7">
+          <div className="flex items-end justify-between gap-3">
+            <h2 className="text-xl font-black">Your reviews</h2>
+            {reviewSummary && reviewSummary.ratingCount > 0 && (
+              <p className="text-sm font-bold text-slate-600">
+                <span className="text-amber-500">★</span> {reviewSummary.rating.toFixed(1)} · {reviewSummary.ratingCount} review{reviewSummary.ratingCount === 1 ? '' : 's'}
+              </p>
+            )}
+          </div>
+          {!reviewSummary || reviewSummary.reviews.length === 0 ? (
+            <p className="mt-3 text-sm text-slate-500">No reviews yet. Customers can rate you after a job is completed.</p>
+          ) : (
+            <ul className="mt-4 space-y-4">
+              {reviewSummary.reviews.map((item) => (
+                <li key={item.id} className="border-t border-slate-100 pt-4 first:border-0 first:pt-0">
+                  <p className="text-amber-500" aria-label={`${item.customerRating} out of 5 stars`}>
+                    {'★'.repeat(item.customerRating)}<span className="text-slate-300">{'★'.repeat(5 - item.customerRating)}</span>
+                  </p>
+                  {item.customerReview && <p className="mt-1 text-sm text-slate-700">{item.customerReview}</p>}
+                  <p className="mt-1 text-xs text-slate-400">
+                    {item.customerName} · {item.category.toLowerCase().replace('_', ' ')} · {new Date(item.ratedAt).toLocaleDateString()}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       </div>
     </main>
   );

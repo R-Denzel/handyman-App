@@ -48,7 +48,8 @@ export default function Chat({ jobId }: ChatProps) {
     return () => {
       socket.off('connect', joinJob);
       socket.off('message', handleMessage);
-      socket.emit('leave-job', jobId);
+      // Don't leave the job room here: the job page shares this socket and
+      // still needs status updates after the chat closes (e.g. on completion).
     };
   }, [jobId]);
 

@@ -33,6 +33,8 @@ interface Job {
   acceptedAt?: string;
   startedAt?: string;
   completedAt?: string;
+  customerRating?: number | null;
+  customerReview?: string | null;
 }
 
 interface Handyman {
@@ -57,6 +59,8 @@ export default function JobDetailPage() {
   const [handymenLoading, setHandymenLoading] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
   const [actionError, setActionError] = useState('');
+  const [rating, setRating] = useState(0);
+  const [review, setReview] = useState('');
   const [locationUpdates, setLocationUpdates] = useState<Array<{ latitude: number; longitude: number; timestamp: string }>>([]);
 
   const jobId = params.id as string;
@@ -164,6 +168,38 @@ export default function JobDetailPage() {
     }
   };
 
+  const respondToExtension = async (decision: 'approve' | 'decline') => {
+    if (decision === 'decline' && !confirm('Decline the additional amount? The handyman can propose a different one.')) return;
+    setActionLoading(true);
+    setActionError('');
+    try {
+      const response = await api.post(`/jobs/${jobId}/${decision}-extension`);
+      setJob(response.data);
+    } catch (error: any) {
+      setActionError(error.response?.data?.error || 'Could not update the price request. Please try again.');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const submitRating = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (rating < 1) {
+      setActionError('Choose a star rating first.');
+      return;
+    }
+    setActionLoading(true);
+    setActionError('');
+    try {
+      const response = await api.post(`/jobs/${jobId}/rate`, { rating, review });
+      setJob(response.data);
+    } catch (error: any) {
+      setActionError(error.response?.data?.error || 'Could not save your review. Please try again.');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   if (loading) {
     return <div className="min-h-screen flex items-center justify-center">Loading...</div>;
   }
@@ -251,27 +287,73 @@ export default function JobDetailPage() {
               )}
 
               {job.status === 'IN_PROGRESS' && job.extensionPrice && !job.finalPrice && (
-                <div className="mt-4">
-                  <p className="mb-2">Handyman requested price extension: ${job.extensionPrice}</p>
-                  <button
-                    onClick={async () => {
-                      try {
-                        setActionLoading(true);
-                        const response = await api.post(`/jobs/${jobId}/approve-extension`);
-                        setJob(response.data);
-                      } catch (error) {
-                        console.error('Failed to approve extension:', error);
-                        setActionError('Failed to approve the updated price. Please try again.');
-                      } finally {
-                        setActionLoading(false);
-                      }
-                    }}
-                    disabled={actionLoading}
-                    className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-60"
-                  >
-                    {actionLoading ? 'Saving…' : 'Approve Extension'}
-                  </button>
+                <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4">
+                  <p className="text-sm font-bold text-slate-900">
+                    Your handyman asked for ${job.extensionPrice} more, for a new total of ${job.basePrice + job.extensionPrice}.
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <button
+                      onClick={() => respondToExtension('approve')}
+                      disabled={actionLoading}
+                      className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-60"
+                    >
+                      {actionLoading ? 'Saving…' : 'Approve Extension'}
+                    </button>
+                    <button
+                      onClick={() => respondToExtension('decline')}
+                      disabled={actionLoading}
+                      className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-700 disabled:opacity-60"
+                    >
+                      Decline
+                    </button>
+                  </div>
                 </div>
+              )}
+
+              {job.status === 'COMPLETED' && job.handyman && (
+                job.customerRating ? (
+                  <div className="mt-4 rounded-xl bg-slate-50 p-4">
+                    <p className="text-sm font-bold text-slate-900">Your review</p>
+                    <p className="mt-1 text-lg text-amber-500" aria-label={`${job.customerRating} out of 5 stars`}>
+                      {'★'.repeat(job.customerRating)}<span className="text-slate-300">{'★'.repeat(5 - job.customerRating)}</span>
+                    </p>
+                    {job.customerReview && <p className="mt-1 text-sm text-slate-600">{job.customerReview}</p>}
+                  </div>
+                ) : (
+                  <form onSubmit={submitRating} className="mt-4 rounded-xl border border-slate-200 p-4">
+                    <p className="text-sm font-bold text-slate-900">How did {job.handyman.name} do?</p>
+                    <div className="mt-2 flex gap-1" role="radiogroup" aria-label="Star rating">
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <button
+                          key={star}
+                          type="button"
+                          role="radio"
+                          aria-checked={rating === star}
+                          aria-label={`${star} star${star > 1 ? 's' : ''}`}
+                          onClick={() => setRating(star)}
+                          className={`text-3xl leading-none ${star <= rating ? 'text-amber-500' : 'text-slate-300 hover:text-amber-300'}`}
+                        >
+                          ★
+                        </button>
+                      ))}
+                    </div>
+                    <textarea
+                      value={review}
+                      onChange={(e) => setReview(e.target.value)}
+                      maxLength={1000}
+                      rows={3}
+                      placeholder="Tell others about the work (optional)"
+                      className="mt-3 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      disabled={actionLoading || rating < 1}
+                      className="mt-2 rounded-lg bg-primary-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50"
+                    >
+                      {actionLoading ? 'Saving…' : 'Submit review'}
+                    </button>
+                  </form>
+                )
               )}
             </section>
 
@@ -287,7 +369,7 @@ export default function JobDetailPage() {
                           <div className="grid h-11 w-11 place-items-center rounded-full bg-slate-900 font-black text-white">{handyman.name.slice(0, 1)}</div>
                           <div>
                             <h3 className="font-extrabold">{handyman.name}</h3>
-                            <p className="text-xs text-slate-500">★ {handyman.rating?.toFixed(1) || 'New'} · {handyman.totalJobs} jobs · {handyman.distance.toFixed(1)} km</p>
+                            <p className="text-xs text-slate-500">★ {handyman.rating ? handyman.rating.toFixed(1) : 'New'} · {handyman.totalJobs} jobs · {handyman.distance.toFixed(1)} km</p>
                           </div>
                         </div>
                         <button
