@@ -195,14 +195,14 @@ See `server/prisma/schema.prisma` for the complete schema.
 
 ## Service Categories & Minimum Prices
 
-Minimum fees per category are stored in the `service_category_configs` table and seeded by `npm run prisma:seed`. The seeded values are development placeholders, not validated market rates. Categories: Plumbing, Electrical, Carpentry, Painting, Appliance Repair, Heating and cooling (HVAC), Tiling, Tailoring, General.
+Minimum fees per category are stored in the `service_category_configs` table and seeded by `npm run prisma:seed`. Prices are in Ugandan shillings (UGX). The seeded values are development placeholders, not validated market rates. Categories: Plumbing, Electrical, Carpentry, Painting, Appliance Repair, Heating and cooling (HVAC), Tiling, Tailoring, General.
 
 ## Development Notes
 
 - Speech-to-text uses the browser's built-in Web Speech API (webkitSpeechRecognition)
 - AI categorization uses OpenAI GPT-3.5-turbo with fallback to keyword matching
 - Trip location sharing is opt-in: the handyman turns it on after accepting a job. It sends a position every 10 seconds and stops when the job starts, after 2 hours, or when turned off. Stored positions are deleted when sharing stops or the job starts or completes.
-- Socket.IO is used for real-time updates (chat, job status, location)
+- Socket.IO is used for real-time updates (chat, job status, location). Where WebSockets are not available (Vercel), the client polls the same endpoints every 5 seconds instead
 - The server uses ES modules (type: "module" in package.json)
 - All server files use .js extension with ES6 import/export syntax
 
@@ -218,6 +218,16 @@ Before deploying to production:
 6. Set up HTTPS for secure connections
 7. Implement rate limiting for API endpoints
 8. Add input validation and sanitization
+
+## Deploying on Vercel
+
+`vercel.json` at the repo root deploys the app as one Vercel project with two services on one domain: `client` (Next.js) serves everything, and `server` (Express) serves `/api/*`. Because they share a domain, the browser calls `/api` directly and no CORS or API URL setting is needed.
+
+1. **Database:** create a hosted Postgres (for example Neon or Supabase) and use its pooled connection string as `DATABASE_URL`.
+2. **Environment variables** (Vercel project settings): `DATABASE_URL`, `JWT_SECRET`, and optionally `OPENAI_API_KEY`, the `SMTP_*` values, `CLIENT_URL` (your deployed address, for password reset links) and `OSRM_URL`.
+3. **Migrations:** Vercel does not run them. Run `npx prisma migrate deploy` in `server/` from your machine with `DATABASE_URL` pointing at the hosted database (use the direct, non-pooled address if your provider gives one), and `npm run prisma:seed` once for the category fees.
+4. **Real-time:** serverless functions cannot hold WebSockets, so the deployed app polls every 5 seconds for new messages, job status and trip position. If you later host the server somewhere long-running, set `NEXT_PUBLIC_SOCKET_URL` to it and the client uses Socket.IO again.
+5. Run all services locally with `vercel dev`.
 
 ## License
 

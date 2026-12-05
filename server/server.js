@@ -13,14 +13,21 @@ import locationRoutes from './routes/location.js';
 import prisma from './config/database.js';
 
 const app = express();
-const httpServer = createServer(app);
-const io = new Server(httpServer, {
-  cors: {
-    origin: process.env.CORS_ORIGIN || 'http://localhost:3000',
-    methods: ['GET', 'POST'],
-  },
-});
+// On Vercel the API runs as a serverless function: no long-lived process, so
+// no WebSocket server. The client polls instead (see client/lib/socket.ts).
+const onVercel = Boolean(process.env.VERCEL);
+const httpServer = onVercel ? null : createServer(app);
+const io = onVercel
+  ? null
+  : new Server(httpServer, {
+      cors: {
+        origin: process.env.CORS_ORIGIN || 'http://localhost:3000',
+        methods: ['GET', 'POST'],
+      },
+    });
 app.set('io', io);
+// Behind Vercel's proxy, so client IPs (used by rate limits) come from X-Forwarded-For.
+if (onVercel) app.set('trust proxy', 1);
 
 // Middleware
 app.use(cors({
@@ -43,7 +50,7 @@ app.get('/api/health', (req, res) => {
   res.json({ status: 'ok' });
 });
 
-io.use((socket, next) => {
+io?.use((socket, next) => {
   try {
     const token = socket.handshake.auth?.token;
     if (!token) {
@@ -58,7 +65,7 @@ io.use((socket, next) => {
   }
 });
 
-io.on('connection', (socket) => {
+io?.on('connection', (socket) => {
   console.log('Client connected:', socket.id);
   socket.join(`user:${socket.data.userId}`);
 
@@ -90,9 +97,11 @@ io.on('connection', (socket) => {
 
 const PORT = process.env.PORT || 5000;
 
-httpServer.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
-});
+if (httpServer) {
+  httpServer.listen(PORT, () => {
+    console.log(`Server running on port ${PORT}`);
+  });
+}
 
 // Graceful shutdown
 process.on('SIGINT', async () => {
@@ -106,5 +115,6 @@ process.on('SIGTERM', async () => {
 });
 
 export { io };
+export default app;
 
 

@@ -8,19 +8,19 @@ import { categorizeIssue } from '../services/aiService.js';
 const router = express.Router();
 router.use(hideReviews);
 
-// Fallback minimum fees, used only when a category has no row in
+// Fallback minimum fees in UGX, used only when a category has no row in
 // service_category_configs (seed it with `npm run prisma:seed`).
 // Placeholders, not validated market rates.
 const SERVICE_MIN_PRICES = {
-  PLUMBING: 50,
-  ELECTRICAL: 60,
-  CARPENTRY: 45,
-  PAINTING: 40,
-  APPLIANCE_REPAIR: 55,
-  HVAC: 70,
-  TILING: 45,
-  TAILORING: 20,
-  GENERAL: 35,
+  PLUMBING: 50000,
+  ELECTRICAL: 60000,
+  CARPENTRY: 45000,
+  PAINTING: 40000,
+  APPLIANCE_REPAIR: 55000,
+  HVAC: 70000,
+  TILING: 45000,
+  TAILORING: 20000,
+  GENERAL: 35000,
 };
 
 const SERVICE_CATEGORIES = Object.keys(SERVICE_MIN_PRICES);
