@@ -31,6 +31,8 @@ enum ServiceCategory {
   PAINTING
   APPLIANCE_REPAIR
   HVAC
+  TILING
+  TAILORING
   GENERAL
 }
 
@@ -52,6 +54,10 @@ model User {
   bio           String?
   serviceCategories ServiceCategory[]
   rating        Float?   @default(0)
+  ratingCount   Int      @default(0)
+  // How handymen have rated this person as a customer
+  customerScore      Float?
+  customerScoreCount Int   @default(0)
   totalJobs     Int      @default(0)
   isAvailable   Boolean  @default(true)
   
@@ -94,6 +100,21 @@ model Job {
   acceptedAt        DateTime?
   startedAt         DateTime?
   completedAt       DateTime?
+
+  // Opt-in trip location sharing (handyman travelling to the customer).
+  // Sharing is active while tripSharingExpiresAt is in the future.
+  tripSharingStartedAt  DateTime?
+  tripSharingExpiresAt  DateTime?
+
+  // Customer review, left once after completion
+  customerRating    Int?
+  customerReview    String?
+  ratedAt           DateTime?
+
+  // Handyman's review of the customer, left once after completion
+  handymanRating    Int?
+  handymanReview    String?
+  handymanRatedAt   DateTime?
   
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt

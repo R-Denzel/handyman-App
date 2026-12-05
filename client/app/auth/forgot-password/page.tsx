@@ -3,6 +3,8 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import api from '@/lib/api';
+import AuthLayout, { IconField } from '@/components/ui/AuthLayout';
+import Icon from '@/components/ui/Icon';
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('');
@@ -27,41 +29,22 @@ export default function ForgotPasswordPage() {
   };
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[#fbfaf7] px-5 py-10">
-      <section className="w-full max-w-md rounded-[24px] border border-slate-100 bg-white p-7 shadow-[0_24px_70px_rgba(15,23,42,.08)] sm:p-9">
-        <p className="text-sm font-bold text-primary-600">Account recovery</p>
-        <h1 className="mt-1 text-3xl font-black tracking-tight">Forgot your password?</h1>
-        <p className="mt-3 text-sm text-slate-600">Enter your account email and we&apos;ll send a password reset link.</p>
-
-        {error && <div role="alert" className="mt-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
-        {message && <div role="status" className="mt-5 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700">{message}</div>}
-
-        <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-          <div>
-            <label htmlFor="email" className="mb-2 block text-sm font-bold text-slate-700">Email</label>
-            <input
-              type="email"
-              id="email"
-              required
-              autoComplete="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              className="w-full rounded-xl border border-slate-200 px-4 py-3 focus:border-primary-500 focus:outline-none"
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full rounded-xl bg-primary-600 py-3 font-extrabold text-white transition hover:bg-primary-700 disabled:opacity-50"
-          >
-            {loading ? 'Sending...' : 'Send reset link'}
-          </button>
-        </form>
-
-        <p className="mt-5 text-center text-sm text-slate-600">
-          Remembered it? <Link href="/auth/login" className="font-bold text-primary-600 hover:underline">Log in</Link>
-        </p>
-      </section>
-    </main>
+    <AuthLayout
+      eyebrow="Account recovery"
+      tagline="We'll get you back in"
+      title="Forgot password?"
+      subtitle="Enter your account email and we'll send a reset link."
+      footer={<Link href="/auth/login" className="font-bold text-primary-700 hover:underline">Back to sign in</Link>}
+    >
+      {error && <div role="alert" className="alert-error mb-4">{error}</div>}
+      {message && <div role="status" className="alert-success mb-4">{message}</div>}
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <IconField id="email" label="Email" type="email" autoComplete="email" required placeholder="you@example.com" icon={<Icon name="mail" />}
+          value={email} onChange={(event) => setEmail(event.target.value)} />
+        <button type="submit" disabled={loading} className="btn-primary w-full">
+          {loading ? 'Sending…' : 'Send reset link'}
+        </button>
+      </form>
+    </AuthLayout>
   );
 }

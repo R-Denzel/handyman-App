@@ -6,6 +6,9 @@ import Link from 'next/link';
 import api from '@/lib/api';
 import { useAuthStore } from '@/lib/store';
 import { getSocket } from '@/lib/socket';
+import { Screen, BrandBar, Avatar, LoadingScreen } from '@/components/ui/Screen';
+import Icon from '@/components/ui/Icon';
+import { categoryLabel, categoryIcon, formatMoney, shortJobId, statusLabel } from '@/lib/jobs';
 
 interface Job {
   id: string;
@@ -36,12 +39,14 @@ interface Job {
 
 export default function HandymanDashboard() {
   const router = useRouter();
-  const { user, clearAuth, authReady, updateUser } = useAuthStore();
+  const { user, authReady, updateUser } = useAuthStore();
   const [jobs, setJobs] = useState<Job[]>([]);
   const [loading, setLoading] = useState(true);
   const [availabilityLoading, setAvailabilityLoading] = useState(false);
   const [actionError, setActionError] = useState('');
   const [search, setSearch] = useState('');
+  const [notice, setNotice] = useState('');
+  const [respondingTo, setRespondingTo] = useState<string | null>(null);
 
   useEffect(() => {
     if (!authReady) return;
@@ -73,11 +78,15 @@ export default function HandymanDashboard() {
         .then((response) => setJobs(response.data))
         .catch((error) => console.error('Failed to refresh jobs:', error));
     };
-    socket.on('job-assigned', refreshJobs);
+    const handleAssigned = (job: Job) => {
+      setNotice(`New request for you: ${categoryLabel(job.category).toLowerCase()}${job.customer?.name ? ` from ${job.customer.name}` : ''}.`);
+      refreshJobs();
+    };
+    socket.on('job-assigned', handleAssigned);
     socket.on('job-available', refreshJobs);
     socket.on('job-status-changed', refreshJobs);
     return () => {
-      socket.off('job-assigned', refreshJobs);
+      socket.off('job-assigned', handleAssigned);
       socket.off('job-available', refreshJobs);
       socket.off('job-status-changed', refreshJobs);
     };
@@ -106,162 +115,188 @@ export default function HandymanDashboard() {
     }
   };
 
-  const handleLogout = () => {
-    clearAuth();
-    router.push('/');
+  const respondToRequest = async (jobId: string, decision: 'accept' | 'reject') => {
+    if (decision === 'reject' && !confirm('Decline this request? The customer can then choose someone else.')) return;
+    setRespondingTo(jobId);
+    setActionError('');
+    try {
+      await api.post(`/jobs/${jobId}/${decision}`);
+      if (decision === 'accept') {
+        router.push(`/handyman/job/${jobId}`);
+        return;
+      }
+      const response = await api.get('/jobs');
+      setJobs(response.data);
+    } catch (error: any) {
+      setActionError(error.response?.data?.error || 'Could not respond to this request.');
+    } finally {
+      setRespondingTo(null);
+    }
   };
 
   const myJobs = jobs.filter(job => job.handyman?.id === user?.id);
+  // Requests a customer sent to this handyman, waiting for a reply.
+  const incomingRequests = myJobs.filter(job => job.status === 'PENDING');
   const availableJobs = jobs.filter(job => job.status === 'PENDING' && !job.handyman);
   const visibleAvailableJobs = availableJobs.filter((job) =>
     `${job.description} ${job.category} ${job.address}`.toLowerCase().includes(search.toLowerCase())
   );
-  const visibleMyJobs = myJobs.filter((job) =>
-    `${job.description} ${job.category} ${job.customer.name}`.toLowerCase().includes(search.toLowerCase())
-  );
+  const activeWork = myJobs.filter((job) => ['ACCEPTED', 'IN_PROGRESS'].includes(job.status));
+  const completedCount = myJobs.filter((job) => job.status === 'COMPLETED').length;
+  const firstName = user?.name?.split(' ')[0];
+  const distanceText = (job: Job) => (job.distance !== undefined && job.distance !== null ? `${job.distance.toFixed(1)} km away` : '');
 
   if (loading) {
-    return <div className="min-h-screen flex items-center justify-center">Loading...</div>;
+    return <LoadingScreen />;
   }
 
   return (
-    <main className="min-h-screen bg-[#f7f8fa]">
-      <aside className="fixed inset-y-0 left-0 hidden w-[238px] flex-col border-r border-slate-200 bg-white px-5 py-6 md:flex">
-        <Link href="/" className="flex items-center gap-3 px-2">
-          <div className="grid h-9 w-9 place-items-center rounded-xl bg-primary-600 text-lg font-black text-white">H</div>
-          <span className="text-xl font-black tracking-tight">Handy</span>
+    <Screen nav="handyman">
+      <BrandBar
+        name={user?.name}
+        href="/handyman/profile"
+        right={
+          <button
+            onClick={toggleAvailability}
+            disabled={availabilityLoading}
+            aria-pressed={Boolean(user?.isAvailable)}
+            className={`flex items-center gap-2 rounded-full border px-3.5 py-2 text-sm font-bold backdrop-blur transition disabled:opacity-60 ${user?.isAvailable ? 'border-mint-200 bg-mint-200/80 text-mint-700' : 'border-white/70 bg-white/60 text-slate-600'}`}
+          >
+            <span className={`relative h-5 w-9 rounded-full transition ${user?.isAvailable ? 'bg-mint-600' : 'bg-slate-300'}`}>
+              <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${user?.isAvailable ? 'left-[18px]' : 'left-0.5'}`} />
+            </span>
+            {availabilityLoading ? 'Saving…' : user?.isAvailable ? 'Available' : 'Offline'}
+          </button>
+        }
+      />
+
+      <h1 className="mt-6 text-[32px] font-bold leading-[1.1] tracking-tight">
+        Hello{firstName ? `, ${firstName}` : ''},<br />Ready for work?
+      </h1>
+
+      {actionError && <p role="alert" className="alert-error mt-4">{actionError}</p>}
+
+      {(!user?.serviceCategories?.length || user.latitude == null || user.longitude == null) && (
+        <Link href="/handyman/profile" className="glass-card mt-4 flex items-center gap-3 border-primary-300 bg-primary-50/70 p-4">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-primary-400 text-[#261a00]"><Icon name="info" /></span>
+          <div className="min-w-0 flex-1">
+            <p className="font-bold">Finish your profile</p>
+            <p className="text-sm text-slate-700">
+              {!user?.serviceCategories?.length
+                ? 'Add the services you offer. Until then you won\'t see any job requests.'
+                : 'Add your location. Until then customers can\'t find you on the map or send you requests.'}
+            </p>
+          </div>
+          <Icon name="forward" className="h-5 w-5 text-slate-600" />
         </Link>
-        <nav className="mt-10 space-y-1">
-          {[
-            ['Overview', '⌂', '/handyman/dashboard'],
-            ['Available jobs', '▣', '#available-jobs'],
-            ['My jobs', '▤', '#my-jobs'],
-            ['Profile', '◉', '/handyman/profile'],
-          ].map(([label, icon, href]) => (
-            <Link key={label} href={href} className={`flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-bold ${label === 'Overview' ? 'bg-orange-50 text-primary-700' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'}`}>
-              <span className="w-5 text-center">{icon}</span>{label}
-            </Link>
-          ))}
-        </nav>
-        <button onClick={handleLogout} className="mt-auto flex items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-bold text-slate-500 hover:bg-red-50 hover:text-red-600">
-          <span className="w-5 text-center">↪</span>Log out
-        </button>
-      </aside>
+      )}
 
-      <div className="md:pl-[238px]">
-        <header className="flex h-[76px] items-center justify-between border-b border-slate-200 bg-white px-5 md:px-8">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-[.14em] text-slate-400">Handyman workspace</p>
-            <h1 className="mt-1 text-lg font-black">Overview</h1>
-          </div>
-          <div className="flex items-center gap-3">
-            <button
-              onClick={toggleAvailability}
-              disabled={availabilityLoading}
-              aria-pressed={Boolean(user?.isAvailable)}
-              className="flex items-center gap-2 rounded-full border border-slate-200 px-3 py-2 text-xs font-bold disabled:opacity-60"
-            >
-              <span className={`h-2 w-2 rounded-full ${user?.isAvailable ? 'bg-teal-500' : 'bg-slate-400'}`} />
-              {availabilityLoading ? 'Saving…' : user?.isAvailable ? 'Available' : 'Unavailable'}
-            </button>
-            <div className="grid h-10 w-10 place-items-center rounded-full bg-slate-900 text-sm font-black text-white">{user?.name?.charAt(0) || 'H'}</div>
-            <button onClick={handleLogout} className="text-sm font-bold text-slate-500 hover:text-red-600 md:hidden">Log out</button>
-          </div>
-        </header>
+      {notice && (
+        <div role="status" className="alert-success mt-4 flex items-center justify-between gap-3">
+          {notice}
+          <button onClick={() => setNotice('')} aria-label="Dismiss" className="shrink-0"><Icon name="close" className="h-4 w-4" /></button>
+        </div>
+      )}
 
-        <div className="mx-auto max-w-[1180px] px-5 py-8 md:px-8">
-          {actionError && <p role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{actionError}</p>}
-          {(!user?.serviceCategories?.length || user.latitude === undefined || user.longitude === undefined) && (
-            <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-orange-200 bg-orange-50 p-4">
-              <div><p className="font-extrabold text-slate-900">Finish your professional profile</p><p className="mt-1 text-sm text-slate-600">Add your service categories and location to see relevant nearby jobs.</p></div>
-              <Link href="/handyman/profile" className="rounded-lg bg-primary-600 px-4 py-2.5 text-sm font-bold text-white">Complete profile</Link>
-            </div>
-          )}
-          <div className="flex items-end justify-between gap-4">
-            <div>
-              <p className="text-sm font-bold text-slate-500">Welcome back</p>
-              <h2 className="mt-1 text-3xl font-black tracking-tight">{user?.name || 'Professional'}</h2>
-            </div>
-          </div>
-
-          <div className="mt-7 grid gap-4 sm:grid-cols-3">
-            {[
-              ['Available jobs', availableJobs.length, 'bg-orange-50 text-primary-700'],
-              ['Active jobs', myJobs.filter(j => ['ACCEPTED', 'IN_PROGRESS'].includes(j.status)).length, 'bg-blue-50 text-blue-700'],
-              ['Completed', myJobs.filter(j => j.status === 'COMPLETED').length, 'bg-teal-50 text-teal-700'],
-            ].map(([label, value, styles]) => (
-              <div key={String(label)} className="rounded-2xl border border-slate-200 bg-white p-5">
-                <div className={`grid h-10 w-10 place-items-center rounded-xl ${styles}`}>▥</div>
-                <p className="mt-5 text-3xl font-black">{value}</p>
-                <p className="mt-1 text-sm font-bold text-slate-500">{label}</p>
+      {incomingRequests.length > 0 && (
+        <section className="mt-5" aria-labelledby="incoming-requests">
+          <h2 id="incoming-requests" className="flex items-center gap-2 text-xl font-bold">
+            <span className="relative flex h-2.5 w-2.5"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary-500 opacity-70" /><span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-primary-500" /></span>
+            {incomingRequests.length === 1 ? 'A customer requested you' : `${incomingRequests.length} customers requested you`}
+          </h2>
+          <p className="mt-1 text-sm text-slate-600">Accept to chat and arrange the work, or decline so they can choose someone else.</p>
+          <div className="mt-3 space-y-3">
+            {incomingRequests.map((job) => (
+              <div key={job.id} className="glass-card border-primary-300/80 bg-white/70 p-4">
+                <div className="flex items-start gap-3">
+                  <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-primary-400 text-[#261a00]"><Icon name={categoryIcon(job.category)} /></span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-slate-600">{categoryLabel(job.category)} · {shortJobId(job.id)}</p>
+                    <p className="line-clamp-2 font-bold">{job.description}</p>
+                    <p className="mt-1 text-sm text-slate-600">
+                      {job.customer.name}{distanceText(job) ? ` · ${distanceText(job)}` : ''} · from {formatMoney(job.basePrice)}
+                    </p>
+                  </div>
+                </div>
+                <div className="mt-4 grid grid-cols-[auto_1fr_1fr] gap-2">
+                  <Link href={`/handyman/job/${job.id}`} aria-label="View details" className="glass-circle"><Icon name="info" /></Link>
+                  <button onClick={() => respondToRequest(job.id, 'reject')} disabled={respondingTo === job.id} className="btn-secondary py-2.5">Decline</button>
+                  <button onClick={() => respondToRequest(job.id, 'accept')} disabled={respondingTo === job.id} className="btn-primary py-2.5">
+                    {respondingTo === job.id ? 'Saving…' : 'Accept'}
+                  </button>
+                </div>
               </div>
             ))}
           </div>
+        </section>
+      )}
 
-          <div className="mt-8 flex justify-end">
-            <input
-              type="search"
-              aria-label="Search jobs"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search jobs"
-              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm focus:border-primary-500 focus:outline-none sm:w-72"
-            />
+      <div className="mt-5 grid grid-cols-3 gap-2 text-center">
+        {[
+          [availableJobs.length, 'Open nearby', 'briefcase'],
+          [activeWork.length, 'Active jobs', 'wrench'],
+          [completedCount, 'Completed', 'checkCircle'],
+        ].map(([value, label, icon]) => (
+          <div key={String(label)} className="glass-card px-2 py-3">
+            <Icon name={String(icon)} className="mx-auto h-5 w-5 text-slate-600" />
+            <p className="mt-1 text-2xl font-bold">{value}</p>
+            <p className="text-[11px] text-slate-600">{label}</p>
           </div>
-          <div className="mt-4 grid gap-6 pb-20 lg:grid-cols-2 md:pb-0">
-            <section id="available-jobs">
-              <h3 className="mb-4 text-lg font-black">Available near you</h3>
-              {visibleAvailableJobs.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">No available jobs right now</div>
-              ) : (
-                <div className="space-y-3">
-                  {visibleAvailableJobs.map(job => (
-                    <div key={job.id} className="rounded-2xl border border-slate-200 bg-white p-5">
-                      <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <span className="rounded-full bg-orange-50 px-2.5 py-1 text-xs font-bold text-primary-700">{job.category.replace('_', ' ')}</span>
-                          <h4 className="mt-3 font-extrabold">{job.description}</h4>
-                          <p className="mt-1 text-sm text-slate-500">{job.distance !== undefined && job.distance !== null ? `${job.distance.toFixed(1)} km away · ` : ''}{job.address || 'Address provided after acceptance'}</p>
-                        </div>
-                        <p className="text-lg font-black">${job.basePrice}</p>
-                      </div>
-                      <Link href={`/handyman/job/${job.id}`} className="mt-4 block rounded-lg border border-slate-200 py-2.5 text-center text-sm font-extrabold hover:border-primary-200 hover:text-primary-700">View details</Link>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </section>
-
-            <section id="my-jobs">
-              <h3 className="mb-4 text-lg font-black">My active work</h3>
-              {visibleMyJobs.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">No jobs assigned yet</div>
-              ) : (
-                <div className="space-y-3">
-                  {visibleMyJobs.map(job => (
-                    <div key={job.id} className="rounded-2xl border border-slate-200 bg-white p-5">
-                      <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-bold text-blue-700">{job.status.replace('_', ' ')}</span>
-                          <h4 className="mt-3 font-extrabold">{job.description}</h4>
-                          <p className="mt-1 text-sm text-slate-500">Customer: {job.customer.name}</p>
-                        </div>
-                        <p className="text-lg font-black">${job.finalPrice || job.basePrice}</p>
-                      </div>
-                      <Link href={`/handyman/job/${job.id}`} className="mt-4 block rounded-lg bg-slate-950 py-2.5 text-center text-sm font-extrabold text-white">Open job</Link>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </section>
-          </div>
-        </div>
+        ))}
       </div>
-      <nav aria-label="Mobile navigation" className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-3 border-t border-slate-200 bg-white/95 p-2 backdrop-blur md:hidden">
-        <Link href="/handyman/dashboard" className="rounded-lg py-2 text-center text-xs font-bold text-primary-700">⌂<span className="block">Overview</span></Link>
-        <Link href="#available-jobs" className="rounded-lg py-2 text-center text-xs font-bold text-slate-600">▣<span className="block">Available</span></Link>
-        <Link href="/handyman/profile" className="rounded-lg py-2 text-center text-xs font-bold text-slate-600">◉<span className="block">Profile</span></Link>
-      </nav>
-    </main>
+
+      {activeWork.length > 0 && (
+        <section className="mt-6">
+          <div className="flex items-end justify-between">
+            <h2 className="text-xl font-bold">Your active work</h2>
+            <Link href="/handyman/jobs" className="text-sm font-semibold text-primary-700">See all</Link>
+          </div>
+          <div className="mt-3 space-y-3">
+            {activeWork.slice(0, 2).map((job) => (
+              <Link key={job.id} href={`/handyman/job/${job.id}`} className="glass-card flex items-center gap-3 p-4 transition hover:bg-white/60">
+                <Avatar name={job.customer.name} size="sm" />
+                <div className="min-w-0 flex-1">
+                  <p className="flex items-center gap-1.5 text-xs font-semibold text-mint-700"><i className="h-2 w-2 rounded-full bg-mint-600" />{statusLabel(job.status)}</p>
+                  <p className="truncate font-bold">{job.description}</p>
+                  <p className="text-sm text-slate-600">{job.customer.name} · {formatMoney(job.finalPrice || job.basePrice)}</p>
+                </div>
+                <Icon name="forward" className="h-5 w-5 text-slate-500" />
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <section id="available-jobs" className="mt-6">
+        <h2 className="text-xl font-bold">Jobs near you</h2>
+        <div className="mt-3 flex items-center gap-2 rounded-full border border-white/80 bg-white/70 py-1.5 pl-4 pr-1.5 backdrop-blur">
+          <Icon name="search" className="h-5 w-5 text-slate-500" />
+          <label htmlFor="job-search" className="sr-only">Search jobs</label>
+          <input id="job-search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search open jobs"
+            className="min-w-0 flex-1 bg-transparent py-2 text-[15px] placeholder:text-slate-500 focus:outline-none" />
+        </div>
+        <div className="mt-3 space-y-3">
+          {visibleAvailableJobs.length === 0 ? (
+            <div className="glass-card p-6 text-center text-sm text-slate-600">
+              {user?.isAvailable ? 'No open jobs near you right now. New ones appear here automatically.' : 'You\'re offline. Switch to Available to see open jobs near you.'}
+            </div>
+          ) : (
+            visibleAvailableJobs.map((job) => (
+              <Link key={job.id} href={`/handyman/job/${job.id}`} className="glass-card block p-4 transition hover:bg-white/60">
+                <div className="flex items-start gap-3">
+                  <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-white/80"><Icon name={categoryIcon(job.category)} /></span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-slate-600">{categoryLabel(job.category)}{distanceText(job) ? ` · ${distanceText(job)}` : ''}</p>
+                    <p className="line-clamp-2 font-bold">{job.description}</p>
+                    <p className="mt-0.5 truncate text-sm text-slate-600">{job.address || 'Address shared after you accept'}</p>
+                  </div>
+                  <span className="shrink-0 rounded-full bg-primary-400 px-3 py-1 text-sm font-bold text-[#261a00]">{formatMoney(job.basePrice)}</span>
+                </div>
+              </Link>
+            ))
+          )}
+        </div>
+      </section>
+    </Screen>
   );
 }

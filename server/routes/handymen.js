@@ -1,8 +1,37 @@
 import express from 'express';
 import prisma from '../config/database.js';
 import { authenticate, authorize } from '../middleware/auth.js';
+import { findNearbyHandymen, toPublicProvider } from '../services/locationService.js';
+
+const CATEGORIES = ['PLUMBING', 'ELECTRICAL', 'CARPENTRY', 'PAINTING', 'APPLIANCE_REPAIR', 'HVAC', 'TILING', 'TAILORING', 'GENERAL'];
 
 const router = express.Router();
+
+// Available handymen near a point, for the customer's map.
+// Positions are approximate and addresses/phones are never included.
+router.get('/nearby', authenticate, authorize('CUSTOMER'), async (req, res) => {
+  try {
+    const latitude = Number(req.query.lat);
+    const longitude = Number(req.query.lng);
+    const radiusKm = Math.min(Math.max(Number(req.query.radius) || 10, 1), 25);
+    const { category } = req.query;
+
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) {
+      return res.status(400).json({ error: 'Valid lat and lng are required' });
+    }
+    if (category !== undefined && !CATEGORIES.includes(category)) {
+      return res.status(400).json({ error: 'Invalid category' });
+    }
+
+    const handymen = await findNearbyHandymen(prisma, latitude, longitude, category || null, radiusKm);
+    const results = handymen.slice(0, 50).map(toPublicProvider);
+
+    res.json(results);
+  } catch (error) {
+    console.error('Nearby handymen error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
 
 // Get handyman profile
 router.get('/:id', async (req, res) => {
@@ -19,6 +48,7 @@ router.get('/:id', async (req, res) => {
         bio: true,
         serviceCategories: true,
         rating: true,
+        ratingCount: true,
         totalJobs: true,
         isAvailable: true,
         latitude: true,
@@ -31,6 +61,7 @@ router.get('/:id', async (req, res) => {
       return res.status(404).json({ error: 'Handyman not found' });
     }
 
+    // Reviews are private: only the average and how many there are.
     res.json(handyman);
   } catch (error) {
     console.error('Get handyman error:', error);
@@ -65,6 +96,8 @@ router.put('/:id', authenticate, authorize('HANDYMAN'), async (req, res) => {
       'PAINTING',
       'APPLIANCE_REPAIR',
       'HVAC',
+      'TILING',
+      'TAILORING',
       'GENERAL',
     ];
     if (

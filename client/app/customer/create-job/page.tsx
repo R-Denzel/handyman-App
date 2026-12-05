@@ -2,10 +2,29 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import Link from 'next/link';
 import api from '@/lib/api';
 import { useAuthStore } from '@/lib/store';
-import Map from '@/components/Map';
+import dynamic from 'next/dynamic';
+import type { MapHandyman } from '@/components/HandymenMap';
+import { Screen, TopBar } from '@/components/ui/Screen';
+import Icon from '@/components/ui/Icon';
+import { CATEGORIES } from '@/lib/jobs';
+
+const HandymenMap = dynamic(() => import('@/components/HandymenMap'), {
+  ssr: false,
+  loading: () => <div className="h-[240px] animate-pulse rounded-2xl bg-white/50" />,
+});
+
+const DESCRIPTION_LIMIT = 1000;
+
+const QUICK_STARTS = [
+  'Leaking tap or pipe',
+  'Blocked drain',
+  'Power outlet not working',
+  'Door or cabinet repair',
+  'AC not cooling',
+  'Room needs painting',
+];
 
 export default function CreateJobPage() {
   const router = useRouter();
@@ -27,37 +46,106 @@ export default function CreateJobPage() {
       return;
     }
 
-    const savedLocation = user?.latitude !== undefined && user.longitude !== undefined
+    detectLocation();
+  }, [authReady, user, router]);
+
+  // Prefill from the home screen search box or a category tile.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const text = params.get('q');
+    const preset = params.get('category');
+    if (text) setDescription(text.slice(0, DESCRIPTION_LIMIT));
+    if (preset && CATEGORIES.some((item) => item.value === preset)) {
+      setCategory(preset);
+      setCategoryTouched(true);
+    }
+  }, []);
+
+  const [locating, setLocating] = useState(false);
+  const [category, setCategory] = useState('');
+  const [suggestedCategory, setSuggestedCategory] = useState('');
+  const [categoryTouched, setCategoryTouched] = useState(false);
+  const [suggesting, setSuggesting] = useState(false);
+
+  // Suggest a category once the customer pauses typing. The suggestion only
+  // pre-fills the choice; the customer can always change it.
+  useEffect(() => {
+    const text = description.trim();
+    if (text.length < 10) return;
+    const timer = setTimeout(async () => {
+      setSuggesting(true);
+      try {
+        const response = await api.post('/jobs/suggest-category', { description: text });
+        setSuggestedCategory(response.data.category);
+        if (!categoryTouched) setCategory(response.data.category);
+      } catch {
+        // Suggestions are optional; the customer can still pick a category.
+      } finally {
+        setSuggesting(false);
+      }
+    }, 800);
+    return () => clearTimeout(timer);
+  }, [description, categoryTouched]);
+
+  // Show the same live handymen map as the home screen, around the job pin,
+  // narrowed to the chosen service once there is one.
+  const [nearby, setNearby] = useState<MapHandyman[]>([]);
+  useEffect(() => {
+    if (!location) return;
+    const timer = setTimeout(() => {
+      api.get('/handymen/nearby', { params: { lat: location.lat, lng: location.lng, ...(category ? { category } : {}) } })
+        .then((response) => setNearby(response.data.map((handyman: any) => ({
+          id: handyman.id,
+          name: handyman.name,
+          latitude: handyman.approximateLocation.latitude,
+          longitude: handyman.approximateLocation.longitude,
+        }))))
+        .catch(() => setNearby([]));
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [location?.lat, location?.lng, category]);
+
+  const detectLocation = () => {
+    const savedLocation = user?.latitude !== undefined && user?.longitude !== undefined && user.latitude !== null && user.longitude !== null
       ? { lat: user.latitude, lng: user.longitude }
       : null;
 
-    if (navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        (position) => {
-          const currentLocation = {
-            lat: position.coords.latitude,
-            lng: position.coords.longitude,
-          };
-          setLocation(currentLocation);
-          setLocationInputs({ latitude: String(currentLocation.lat), longitude: String(currentLocation.lng) });
-          setLocationError('');
-        },
-        () => {
-          setLocation(savedLocation);
-          if (savedLocation) {
-            setLocationInputs({ latitude: String(savedLocation.lat), longitude: String(savedLocation.lng) });
-          }
-          setLocationError('Location access was unavailable. Enter your job coordinates below.');
-        }
-      );
-    } else {
+    if (!navigator.geolocation) {
       setLocation(savedLocation);
       if (savedLocation) {
         setLocationInputs({ latitude: String(savedLocation.lat), longitude: String(savedLocation.lng) });
       }
-      setLocationError('This browser does not support location detection. Enter your job coordinates below.');
+      setLocationError('This browser does not support location detection. Enter the job coordinates below.');
+      return;
     }
-  }, [authReady, user, router]);
+
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const currentLocation = { lat: position.coords.latitude, lng: position.coords.longitude };
+        setLocation(currentLocation);
+        setLocationInputs({ latitude: String(currentLocation.lat), longitude: String(currentLocation.lng) });
+        setLocationError('');
+        setLocating(false);
+      },
+      () => {
+        setLocation((previous) => previous ?? savedLocation);
+        if (savedLocation) {
+          setLocationInputs((previous) => previous.latitude ? previous : { latitude: String(savedLocation.lat), longitude: String(savedLocation.lng) });
+        }
+        setLocationError('We couldn\'t detect your location. Allow location access, or enter the job coordinates below.');
+        setLocating(false);
+      }
+    );
+  };
+
+  const addQuickStart = (text: string) => {
+    setDescription((previous) => {
+      if (previous.toLowerCase().includes(text.toLowerCase())) return previous;
+      const next = previous.trim() ? `${previous.trim()}. ${text}` : text;
+      return next.slice(0, DESCRIPTION_LIMIT);
+    });
+  };
 
   const updateLocationInputs = (field: 'latitude' | 'longitude', value: string) => {
     const nextInputs = { ...locationInputs, [field]: value };
@@ -96,7 +184,7 @@ export default function CreateJobPage() {
         
         recognition.onresult = (event: any) => {
           const transcript = event.results[0][0].transcript;
-          setDescription(prev => prev + (prev ? ' ' : '') + transcript);
+          setDescription(prev => (prev + (prev ? ' ' : '') + transcript).slice(0, DESCRIPTION_LIMIT));
         };
         
         recognition.onerror = (event: any) => {
@@ -143,7 +231,7 @@ export default function CreateJobPage() {
     }
 
     if (!location) {
-      setError('Please select a location');
+      setError('Add the job location so we can find professionals nearby.');
       return;
     }
 
@@ -151,13 +239,15 @@ export default function CreateJobPage() {
 
     try {
       const response = await api.post('/jobs', {
-        description,
+        description: description.trim(),
+        category: category || undefined,
         latitude: location.lat,
         longitude: location.lng,
         address,
       });
 
-      router.push(`/customer/job/${response.data.id}`);
+      // Open the job with the "available handymen" popup showing.
+      router.push(`/customer/job/${response.data.id}?find=1`);
     } catch (err: any) {
       setError(err.response?.data?.error || 'Failed to create job');
     } finally {
@@ -165,130 +255,201 @@ export default function CreateJobPage() {
     }
   };
 
+  const descriptionReady = description.trim().length > 0;
+  const locationReady = Boolean(location);
+  const categoryReady = Boolean(category);
+  const canSubmit = descriptionReady && locationReady && !loading;
+  const categoryLabel = CATEGORIES.find((item) => item.value === category)?.label;
+
+  const sectionNumber = (done: boolean, n: number) => (
+    <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-sm font-bold ${done ? 'bg-mint-200 text-mint-700' : 'bg-primary-400 text-[#261a00]'}`}>
+      {done ? <Icon name="check" className="h-4 w-4" strokeWidth={2.5} /> : n}
+    </span>
+  );
+
   return (
-    <main className="min-h-screen bg-[#f7f8fa]">
-      <header className="border-b border-slate-200 bg-white px-5 py-4">
-        <div className="mx-auto flex max-w-5xl items-center justify-between">
-          <button onClick={() => router.back()} className="flex items-center gap-2 text-sm font-bold text-slate-600 hover:text-primary-700">← Back</button>
-          <Link href="/" className="flex items-center gap-2">
-            <div className="grid h-8 w-8 place-items-center rounded-lg bg-primary-600 text-sm font-black text-white">H</div>
-            <span className="font-black">Handy</span>
-          </Link>
-        </div>
-      </header>
+    <Screen>
+      <TopBar back title="New request" subtitle="Tell us what needs fixing" />
 
-      <div className="mx-auto max-w-5xl px-5 py-8">
-        <div className="mb-7">
-          <p className="text-sm font-bold text-primary-600">New service request</p>
-          <h1 className="mt-1 text-3xl font-black tracking-tight">What needs fixing?</h1>
-        </div>
+      {error && <div role="alert" className="alert-error mb-4">{error}</div>}
 
-        {error && (
-          <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded mb-4">
-            {error}
+      <form onSubmit={handleSubmit} className="space-y-4 pb-28">
+        {/* Step 1: the problem */}
+        <section className="glass-card p-5">
+          <div className="flex items-center gap-3">
+            {sectionNumber(descriptionReady, 1)}
+            <div>
+              <h2 className="text-lg font-bold">Describe the problem</h2>
+              <p className="text-sm text-slate-600">What&apos;s wrong, where, and since when.</p>
+            </div>
           </div>
-        )}
 
-        <form onSubmit={handleSubmit} className="grid gap-6 lg:grid-cols-[1fr_340px]">
-          <div className="space-y-6 rounded-2xl border border-slate-200 bg-white p-5 md:p-7">
-          <div>
-            <label htmlFor="description" className="mb-2 block text-sm font-extrabold text-slate-800">
-              Describe the Problem
-            </label>
+          <div className="mt-4 overflow-hidden rounded-2xl border border-white/80 bg-white/75 transition focus-within:border-primary-400 focus-within:ring-4 focus-within:ring-primary-200/60">
+            <label htmlFor="description" className="sr-only">Describe the problem</label>
             <textarea
               id="description"
-              rows={4}
+              rows={5}
+              maxLength={DESCRIPTION_LIMIT}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-              placeholder="Describe what needs to be fixed..."
+              className="block w-full resize-none border-0 bg-transparent px-4 py-3.5 text-[15px] leading-7 placeholder:text-slate-400 focus:outline-none"
+              placeholder="e.g. The kitchen sink pipe has been leaking under the cabinet since yesterday."
             />
-            <div className="mt-2">
+            <div className="flex items-center justify-between gap-3 border-t border-slate-100 px-3 py-2">
               <button
                 type="button"
                 onClick={recording ? stopRecording : startRecording}
-                className={`px-4 py-2 rounded ${
-                  recording
-                    ? 'bg-red-600 text-white hover:bg-red-700'
-                    : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
-                }`}
+                aria-pressed={recording}
+                className={`inline-flex items-center gap-2 rounded-full px-3.5 py-2 text-sm font-semibold transition ${recording ? 'bg-red-600 text-white' : 'bg-white text-slate-700 hover:bg-primary-50'}`}
               >
-                {recording ? '⏹ Stop Recording' : '🎤 Voice Record'}
+                {recording ? <><span className="h-2 w-2 animate-pulse rounded-full bg-white" />Listening… tap to stop</> : <><Icon name="mic" className="h-4 w-4" />Describe by voice</>}
               </button>
+              <span className={`text-xs font-medium ${description.length > DESCRIPTION_LIMIT * 0.9 ? 'text-primary-700' : 'text-slate-400'}`}>
+                {description.length}/{DESCRIPTION_LIMIT}
+              </span>
             </div>
           </div>
 
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Location
-            </label>
-            {location ? (
-              <Map
-                center={location}
-                onLocationSelect={(loc) => {
-                  setLocation(loc);
-                  setLocationInputs({ latitude: String(loc.lat), longitude: String(loc.lng) });
-                }}
-                height="300px"
-              />
-            ) : (
-              <div className="grid h-40 place-items-center rounded-xl border border-dashed border-slate-300 bg-slate-50 p-5 text-center text-sm text-slate-500">
-                Enter valid coordinates below to preview the job location.
-              </div>
-            )}
+          <div className="mt-4 flex gap-2 overflow-x-auto pb-1">
+            {QUICK_STARTS.map((item) => (
+              <button key={item} type="button" onClick={() => addQuickStart(item)} className="chip shrink-0 text-xs">
+                <Icon name="plus" className="h-3.5 w-3.5" />{item}
+              </button>
+            ))}
+          </div>
+        </section>
+
+        {/* Step 2: service type */}
+        <section className="glass-card p-5">
+          <div className="flex items-center gap-3">
+            {sectionNumber(categoryReady, 2)}
+            <div>
+              <h2 className="text-lg font-bold">Service type</h2>
+              <p className="text-sm text-slate-600">
+                {suggesting ? 'Suggesting a service type…' : suggestedCategory ? 'Suggested from your description. Change it if needed.' : 'Pick one, or we\'ll suggest it from your description.'}
+              </p>
+            </div>
+          </div>
+          <div className="mt-4 grid grid-cols-3 gap-2" role="radiogroup" aria-label="Service type">
+            {CATEGORIES.map((item) => {
+              const selected = category === item.value;
+              return (
+                <button
+                  key={item.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => { setCategory(item.value); setCategoryTouched(true); }}
+                  className={`relative flex flex-col items-center gap-1.5 rounded-2xl border px-2 py-3 text-center text-xs font-semibold transition ${
+                    selected ? 'border-primary-400 bg-primary-400 text-[#261a00] shadow-amber' : 'border-white/80 bg-white/60 text-slate-700 hover:bg-white'
+                  }`}
+                >
+                  <Icon name={item.icon} className="h-6 w-6" />
+                  {item.label}
+                  {suggestedCategory === item.value && (
+                    <span className={`absolute -top-2 right-1 rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide ${selected ? 'bg-ink text-primary-300' : 'bg-mint-200 text-mint-700'}`}>Suggested</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Step 3: location */}
+        <section className="glass-card p-5">
+          <div className="flex items-center gap-3">
+            {sectionNumber(locationReady, 3)}
+            <div>
+              <h2 className="text-lg font-bold">Job location</h2>
+              <p className="text-sm text-slate-600">Only the handyman you choose sees the exact address.</p>
+            </div>
+          </div>
+
+          <button type="button" onClick={detectLocation} disabled={locating} className="btn-secondary mt-4 w-full py-3 text-sm">
+            <Icon name="navigate" className="h-4 w-4" />
+            {locating ? 'Locating…' : 'Use my current location'}
+          </button>
+
+          <div className="mt-3">
+            <label htmlFor="address" className="field-label">Address <span className="font-normal text-slate-500">(optional)</span></label>
             <input
+              id="address"
               type="text"
-              placeholder="Address (optional)"
+              autoComplete="street-address"
+              placeholder="Street, house number, area"
               value={address}
               onChange={(e) => setAddress(e.target.value)}
-              className="mt-2 w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+              className="field"
             />
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              <label className="text-xs font-bold text-slate-600">
-                Latitude
-                <input
-                  type="number"
-                  step="any"
-                  value={locationInputs.latitude}
-                  onChange={(event) => updateLocationInputs('latitude', event.target.value)}
-                  placeholder="e.g. 37.7749"
-                  className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-normal text-slate-900 focus:border-primary-500 focus:outline-none"
-                />
-              </label>
-              <label className="text-xs font-bold text-slate-600">
-                Longitude
-                <input
-                  type="number"
-                  step="any"
-                  value={locationInputs.longitude}
-                  onChange={(event) => updateLocationInputs('longitude', event.target.value)}
-                  placeholder="e.g. -122.4194"
-                  className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-normal text-slate-900 focus:border-primary-500 focus:outline-none"
-                />
-              </label>
-            </div>
-            {locationError && <p role="status" className="mt-2 text-sm text-amber-700">{locationError}</p>}
           </div>
 
+          <div className="mt-3 overflow-hidden rounded-2xl border border-white/70">
+            {location ? (
+              <HandymenMap
+                center={location}
+                centerLabel="Job"
+                handymen={nearby}
+                animate
+                zoom={14}
+                height="240px"
+                onMapClick={(loc) => {
+                  setLocation(loc);
+                  setLocationInputs({ latitude: String(loc.lat), longitude: String(loc.lng) });
+                  setLocationError('');
+                }}
+              />
+            ) : (
+              <div className="grid h-40 place-items-center bg-white/40 p-5 text-center">
+                <div>
+                  <Icon name="pin" className="mx-auto h-7 w-7 text-slate-500" />
+                  <p className="mt-1 text-sm font-bold">{locating ? 'Finding your location…' : 'No location set yet'}</p>
+                  <p className="text-xs text-slate-600">Use your current location, or enter coordinates below.</p>
+                </div>
+              </div>
+            )}
           </div>
-          <aside className="h-fit rounded-2xl border border-slate-200 bg-white p-5 lg:sticky lg:top-6">
-            <p className="text-xs font-bold uppercase tracking-[.14em] text-slate-400">Job summary</p>
-            <h2 className="mt-2 text-xl font-black">What happens next</h2>
-            <div className="mt-5 space-y-4 text-sm">
-              <div className="flex gap-3"><span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-orange-50 text-xs font-black text-primary-700">1</span><p><strong>Post your request</strong><br/><span className="text-slate-500">We notify nearby professionals.</span></p></div>
-              <div className="flex gap-3"><span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-blue-50 text-xs font-black text-blue-700">2</span><p><strong>Choose a handyman</strong><br/><span className="text-slate-500">Compare ratings and distance.</span></p></div>
-              <div className="flex gap-3"><span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-teal-50 text-xs font-black text-teal-700">3</span><p><strong>Track the work</strong><br/><span className="text-slate-500">Chat and follow live progress.</span></p></div>
+          {location && (
+            <p className="mt-2 text-xs text-slate-600">
+              <strong className="font-semibold text-ink">
+                {nearby.length === 0
+                  ? `No available ${categoryLabel ? categoryLabel.toLowerCase() + ' ' : ''}handymen within 10 km yet.`
+                  : `${nearby.length} ${categoryLabel ? categoryLabel.toLowerCase() + ' ' : ''}handym${nearby.length === 1 ? 'a' : 'e'}n nearby.`}
+              </strong>{' '}
+              Tap the map to move the job pin. Icons show approximate areas.
+            </p>
+          )}
+          {locationError && <p role="status" className="mt-3 rounded-2xl bg-primary-50/90 px-3 py-2 text-sm text-primary-800">{locationError}</p>}
+
+          <details className="group mt-3" open={!location && !locating}>
+            <summary className="cursor-pointer list-none text-sm font-semibold text-slate-700 hover:text-primary-700">
+              <span className="inline-block transition group-open:rotate-90">›</span> Enter coordinates manually
+            </summary>
+            <div className="mt-3 grid grid-cols-2 gap-3">
+              <label className="text-xs font-semibold text-slate-600">
+                Latitude
+                <input type="number" step="any" value={locationInputs.latitude} onChange={(event) => updateLocationInputs('latitude', event.target.value)} placeholder="e.g. 0.3476" className="field mt-1 py-2.5 text-sm" />
+              </label>
+              <label className="text-xs font-semibold text-slate-600">
+                Longitude
+                <input type="number" step="any" value={locationInputs.longitude} onChange={(event) => updateLocationInputs('longitude', event.target.value)} placeholder="e.g. 32.5825" className="field mt-1 py-2.5 text-sm" />
+              </label>
             </div>
-            <button
-              type="submit"
-              disabled={loading}
-              className="mt-6 w-full rounded-xl bg-primary-600 py-3.5 text-sm font-extrabold text-white shadow-[0_10px_24px_rgba(234,88,12,.16)] disabled:opacity-50"
-            >
-              {loading ? 'Creating job...' : 'Submit job request'}
+          </details>
+        </section>
+
+        <div className="fixed inset-x-0 bottom-0 z-40 px-5 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <div className="mx-auto max-w-md rounded-[2rem] border border-white/70 bg-[#fdf6e3]/90 p-2 shadow-[0_12px_40px_rgba(18,28,42,.14)] backdrop-blur-xl md:max-w-xl">
+            <button type="submit" disabled={!canSubmit} className="btn-primary w-full">
+              {loading ? 'Sending request…' : <>Request a handyman <Icon name="arrowRight" /></>}
             </button>
-          </aside>
-        </form>
-      </div>
-    </main>
+            <p className="px-3 pb-1 pt-2 text-center text-xs text-slate-600">
+              {canSubmit || loading
+                ? `${categoryLabel ? categoryLabel + ' · ' : ''}The handyman confirms the price with you. Extra costs need your approval.`
+                : `Add ${!descriptionReady ? 'a description' : ''}${!descriptionReady && !locationReady ? ' and ' : ''}${!locationReady ? 'the job location' : ''} to continue.`}
+            </p>
+          </div>
+        </div>
+      </form>
+    </Screen>
   );
 }

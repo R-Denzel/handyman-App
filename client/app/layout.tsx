@@ -1,13 +1,17 @@
-import type { Metadata } from 'next'
-import { Inter } from 'next/font/google'
+import type { Metadata, Viewport } from 'next'
+import '@fontsource-variable/plus-jakarta-sans'
 import './globals.css'
 import AuthBootstrap from '@/components/AuthBootstrap'
 
-const inter = Inter({ subsets: ['latin'] })
-
 export const metadata: Metadata = {
-  title: 'Handy — On-demand home help',
-  description: 'Find trusted local professionals and get home repairs handled.',
+  title: 'HandyMan — Trusted help at your doorstep',
+  description: 'Request local professionals for home repairs and follow the job from request to review.',
+}
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  themeColor: '#fbbf24',
 }
 
 export default function RootLayout({
@@ -17,12 +21,10 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body className={inter.className}>
+      <body className="font-sans">
         <AuthBootstrap />
         {children}
       </body>
     </html>
   )
 }
-
-

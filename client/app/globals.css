@@ -3,11 +3,8 @@
 @tailwind utilities;
 
 :root {
-  --ink: #0f172a;
-  --muted: #64748b;
-  --surface: #ffffff;
-  --canvas: #f7f8fa;
-  --primary: #ea580c;
+  --ink: #121c2a;
+  --muted: #4f4633;
 }
 
 * {
@@ -21,7 +18,7 @@ html {
 body {
   margin: 0;
   color: var(--ink);
-  background: var(--canvas);
+  background: #eef5f1;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -38,7 +35,118 @@ a {
 }
 
 ::selection {
-  background: #fed7aa;
-  color: #431407;
+  background: #fbbf24;
+  color: #261a00;
 }
 
+/* Design system from the Stitch mobile screens */
+@layer components {
+  .hm-backdrop {
+    background: linear-gradient(160deg, #a9cec1 0%, #d1ebe1 28%, #eef1f4 55%, #f6e7c1 80%, #f3d48a 100%);
+  }
+  .glass-card {
+    @apply rounded-3xl border border-white/60 bg-white/50 shadow-glass backdrop-blur-xl;
+  }
+  .glass-circle {
+    @apply grid h-11 w-11 shrink-0 place-items-center rounded-full border border-white/60 bg-white/45 text-ink backdrop-blur-lg transition hover:bg-white/70 active:scale-95;
+  }
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-full bg-primary-400 px-6 py-3.5 text-[15px] font-bold text-[#261a00] shadow-amber transition hover:bg-primary-300 active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none;
+  }
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-full border border-white/80 bg-white/70 px-6 py-3.5 text-[15px] font-bold text-ink transition hover:bg-white active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-dark {
+    @apply inline-flex items-center justify-center gap-2 rounded-full bg-ink px-6 py-3.5 text-[15px] font-bold text-white transition hover:bg-slate-800 active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .field {
+    @apply w-full rounded-2xl border border-white/80 bg-white/75 px-4 py-3.5 text-[15px] text-ink placeholder:text-slate-400 transition focus:border-primary-400 focus:outline-none focus:ring-4 focus:ring-primary-200/60;
+  }
+  .field-label {
+    @apply mb-1.5 block text-sm font-semibold text-slate-700;
+  }
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-full border border-white/80 bg-white/60 px-3.5 py-2 text-sm font-semibold text-slate-700 transition hover:bg-white;
+  }
+  .chip-active {
+    @apply border-primary-400 bg-primary-400 text-[#261a00] hover:bg-primary-300;
+  }
+  .eyebrow {
+    @apply text-[11px] font-bold uppercase tracking-[.14em] text-slate-500;
+  }
+  .pill-live {
+    @apply inline-flex items-center gap-1.5 rounded-full bg-mint-200/80 px-2.5 py-1 text-xs font-bold text-mint-700;
+  }
+  .alert-error {
+    @apply rounded-2xl border border-red-200 bg-red-50/90 px-4 py-3 text-sm font-semibold text-red-700;
+  }
+  .alert-success {
+    @apply rounded-2xl border border-mint-200 bg-mint-50/90 px-4 py-3 text-sm font-semibold text-mint-700;
+  }
+}
+
+/* Handymen map (Leaflet) */
+.hm-marker { background: none; border: 0; }
+.hm-map .leaflet-marker-icon.hm-marker { transition: transform 2.4s ease-in-out; }
+.hm-map.hm-no-glide .leaflet-marker-icon.hm-marker { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .hm-map .leaflet-marker-icon.hm-marker { transition: none; }
+}
+.hm-pin { cursor: pointer; filter: drop-shadow(0 0 7px rgba(251, 191, 36, .75)) drop-shadow(0 3px 4px rgba(0, 0, 0, .45)); }
+.hm-pin svg { display: block; }
+.hm-pin-selected { filter: drop-shadow(0 0 10px rgba(197, 235, 221, .95)) drop-shadow(0 3px 5px rgba(0, 0, 0, .5)); }
+.hm-you-wrap { position: relative; width: 34px; height: 44px; pointer-events: none; }
+.hm-you-wrap svg { position: relative; z-index: 2; display: block; filter: drop-shadow(0 3px 5px rgba(0, 0, 0, .5)); }
+.hm-halo {
+  position: absolute; left: 50%; top: 40px; width: 150px; height: 150px; margin: -75px 0 0 -75px;
+  border-radius: 9999px; z-index: 0;
+  background: radial-gradient(circle, rgba(251, 191, 36, .55) 0%, rgba(245, 158, 11, .28) 45%, rgba(245, 158, 11, 0) 70%);
+  border: 1px solid rgba(251, 191, 36, .45); pointer-events: none;
+  animation: hm-halo 3s ease-out infinite;
+}
+.hm-halo-2 { animation-delay: 1.5s; }
+@keyframes hm-halo { from { transform: scale(.35); opacity: 1; } to { transform: scale(1); opacity: 0; } }
+.hm-you-label {
+  position: absolute; top: 46px; left: 50%; transform: translateX(-50%); z-index: 3;
+  white-space: nowrap; font: 700 11px/1 var(--font-sans, ui-sans-serif, system-ui, sans-serif);
+  color: #fde68a; background: rgba(18, 28, 42, .9); padding: 4px 8px; border-radius: 9999px;
+  border: 1px solid rgba(251, 191, 36, .5);
+}
+
+/* Night map: the standard tiles are inverted and tinted into the app's charcoal and mint palette. */
+.hm-night { background: #101a25; }
+.hm-night .leaflet-tile-pane { filter: invert(1) hue-rotate(170deg) saturate(.55) brightness(.82) contrast(.92); }
+.hm-night::after {
+  content: ''; position: absolute; inset: 0; z-index: 450; pointer-events: none; border-radius: inherit;
+  background:
+    radial-gradient(120% 80% at 0% 0%, rgba(67, 101, 91, .35), transparent 60%),
+    linear-gradient(200deg, rgba(18, 28, 42, 0) 40%, rgba(245, 158, 11, .14) 100%);
+}
+.hm-night .leaflet-control-zoom { border: 0; box-shadow: none; }
+.hm-night .leaflet-control-zoom a {
+  background: rgba(18, 28, 42, .75); color: #fde68a; border: 1px solid rgba(255, 255, 255, .16);
+  backdrop-filter: blur(8px);
+}
+.hm-night .leaflet-control-zoom a:hover { background: rgba(18, 28, 42, .95); color: #fbbf24; }
+.hm-night.leaflet-container .leaflet-control-attribution { background: rgba(18, 28, 42, .75); color: #b9c7c4; }
+.hm-night.leaflet-container .leaflet-control-attribution a { color: #e5e7eb; }
+.hm-night .leaflet-tooltip {
+  background: rgba(18, 28, 42, .92); color: #fff; border: 1px solid rgba(251, 191, 36, .5); border-radius: 9999px;
+  font-weight: 600; padding: 3px 9px; box-shadow: none;
+}
+.hm-night .leaflet-tooltip-top::before { border-top-color: rgba(18, 28, 42, .92); }
+.hm-map { isolation: isolate; }
+
+/* Sign-in / sign-up hero photos: Stitch crossfade, one photo every 4s. */
+@keyframes hero-crossfade {
+  0% { opacity: 0; }
+  8% { opacity: 1; }
+  33% { opacity: 1; }
+  41% { opacity: 0; }
+  100% { opacity: 0; }
+}
+.hero-slide { opacity: 0; animation: hero-crossfade 12s infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .hero-slide { animation: none; }
+  .hero-slide:first-child { opacity: 1; }
+}
