@@ -25,7 +25,7 @@ export default function HandymanProfilePage() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [reviewSummary, setReviewSummary] = useState<{
-    rating: number;
+    rating: number | null;
     ratingCount: number;
   } | null>(null);
 
@@ -136,7 +136,7 @@ export default function HandymanProfilePage() {
         </div>
         <div className="mt-5 grid grid-cols-3 gap-2 text-center">
           {[
-            [reviewSummary && reviewSummary.ratingCount > 0 ? reviewSummary.rating.toFixed(1) : 'New', 'Rating'],
+            [reviewSummary?.rating ? reviewSummary.rating.toFixed(1) : 'New', 'Rating'],
             [reviewSummary?.ratingCount ?? 0, 'Ratings'],
             [user?.totalJobs ?? 0, 'Jobs done'],
           ].map(([value, label]) => (
@@ -232,12 +232,16 @@ export default function HandymanProfilePage() {
 
       <section className="glass-card mt-6 p-5">
         <h2 className="text-lg font-bold">Your rating</h2>
-        {reviewSummary && reviewSummary.ratingCount > 0 ? (
+        {reviewSummary?.rating ? (
           <p className="mt-1 flex items-center gap-1 text-sm font-semibold text-slate-700">
             <Icon name="star" filled className="h-4 w-4 text-primary-400" /> {reviewSummary.rating.toFixed(1)} from {reviewSummary.ratingCount} rating{reviewSummary.ratingCount === 1 ? '' : 's'}
           </p>
         ) : (
-          <p className="mt-1 text-sm text-slate-600">No ratings yet. Customers rate you after a completed job.</p>
+          <p className="mt-1 text-sm text-slate-600">
+            {reviewSummary && reviewSummary.ratingCount > 0
+              ? `${reviewSummary.ratingCount} rating${reviewSummary.ratingCount === 1 ? '' : 's'} so far. Your average shows once you have 3, to keep every rating anonymous.`
+              : 'No ratings yet. Customers rate you after a completed job.'}
+          </p>
         )}
         <p className="mt-2 text-xs text-slate-500">Ratings are private. You see only your overall score, never who left it or what they wrote. A higher rating helps customers find and choose you.</p>
       </section>
