@@ -1,5 +1,6 @@
 import express from 'express';
-import { sanitizeJob, hideReviews } from '../services/reviewPrivacy.js';
+import { hideReviews } from '../services/reviewPrivacy.js';
+import { publishJobUpdate, publishLocation } from '../services/realtime.js';
 import prisma from '../config/database.js';
 import { authenticate, authorize } from '../middleware/auth.js';
 
@@ -49,7 +50,7 @@ router.post('/job/:jobId/share/start', authenticate, authorize('HANDYMAN'), asyn
       include: jobInclude,
     });
 
-    req.app.get('io')?.to(`job:${job.id}`).emit('job-status-changed', sanitizeJob(updatedJob));
+    publishJobUpdate(req, updatedJob);
     res.json(updatedJob);
   } catch (error) {
     console.error('Start trip sharing error:', error);
@@ -64,7 +65,7 @@ router.post('/job/:jobId/share/stop', authenticate, authorize('HANDYMAN'), async
     if (!job) return;
 
     const updatedJob = await stopTripSharing(prisma, job.id, jobInclude);
-    req.app.get('io')?.to(`job:${job.id}`).emit('job-status-changed', sanitizeJob(updatedJob));
+    publishJobUpdate(req, updatedJob);
     res.json(updatedJob);
   } catch (error) {
     console.error('Stop trip sharing error:', error);
@@ -112,7 +113,7 @@ router.post('/job/:jobId/update', authenticate, authorize('HANDYMAN'), async (re
       data: { jobId: job.id, latitude, longitude },
     });
 
-    req.app.get('io')?.to(`job:${job.id}`).emit('location-updated', locationUpdate);
+    publishLocation(req, job.id, locationUpdate);
     res.json(locationUpdate);
   } catch (error) {
     console.error('Location update error:', error);

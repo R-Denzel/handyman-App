@@ -3,6 +3,7 @@ import prisma from '../config/database.js';
 import { authenticate, authorize } from '../middleware/auth.js';
 import { calculateDistance, findNearbyHandymen, toPublicProvider } from '../services/locationService.js';
 import { hideReviews, sanitizeJob } from '../services/reviewPrivacy.js';
+import { publishJobUpdate, publishJobAssigned, publishJobAvailable } from '../services/realtime.js';
 import { categorizeIssue } from '../services/aiService.js';
 
 const router = express.Router();
@@ -26,7 +27,7 @@ const SERVICE_MIN_PRICES = {
 const SERVICE_CATEGORIES = Object.keys(SERVICE_MIN_PRICES);
 
 function emitJobUpdate(req, job) {
-  req.app.get('io')?.to(`job:${job.id}`).emit('job-status-changed', sanitizeJob(job));
+  publishJobUpdate(req, job);
 }
 
 // Suggest a service category for a description. The customer confirms or changes it.
@@ -103,10 +104,7 @@ router.post('/', authenticate, authorize('CUSTOMER'), async (req, res) => {
 
     findNearbyHandymen(prisma, job.latitude, job.longitude, job.category, 10)
       .then((handymen) => {
-        const io = req.app.get('io');
-        handymen.forEach((handyman) => {
-          io?.to(`user:${handyman.id}`).emit('job-available', sanitizeJob(job));
-        });
+        handymen.forEach((handyman) => publishJobAvailable(req, handyman.id, job));
       })
       .catch((error) => console.error('Job availability notification failed:', error));
 
@@ -198,7 +196,7 @@ router.post('/:jobId/assign', authenticate, authorize('CUSTOMER'), async (req, r
     });
 
     emitJobUpdate(req, updatedJob);
-    req.app.get('io')?.to(`user:${handymanId}`).emit('job-assigned', sanitizeJob(updatedJob));
+    publishJobAssigned(req, handymanId, updatedJob);
     res.json(updatedJob);
   } catch (error) {
     console.error('Assign handyman error:', error);
