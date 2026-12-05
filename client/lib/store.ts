@@ -14,6 +14,9 @@ export interface User {
   bio?: string;
   serviceCategories?: string[];
   rating?: number;
+  ratingCount?: number;
+  customerScore?: number | null;
+  customerScoreCount?: number;
   totalJobs?: number;
   isAvailable?: boolean;
 }

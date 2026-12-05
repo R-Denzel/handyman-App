@@ -42,10 +42,7 @@ interface Job {
   acceptedAt?: string;
   startedAt?: string;
   completedAt?: string;
-  customerRating?: number | null;
-  customerReview?: string | null;
-  handymanRating?: number | null;
-  handymanReview?: string | null;
+  customerHasRated?: boolean;
   tripSharingExpiresAt?: string | null;
 }
 
@@ -450,20 +447,10 @@ export default function JobDetailPage() {
           </dl>
         </section>
 
-        {/* Review */}
-        {job.status === 'COMPLETED' && job.customerRating ? (
+        {job.status === 'COMPLETED' && job.customerHasRated ? (
           <section className="glass-card p-4">
-            <p className="font-bold">Your review</p>
-            <div className="mt-1"><Stars value={job.customerRating} className="h-5 w-5" /></div>
-            {job.customerReview && <p className="mt-2 text-sm text-slate-700">{job.customerReview}</p>}
-          </section>
-        ) : null}
-
-        {job.status === 'COMPLETED' && job.handymanRating ? (
-          <section className="glass-card p-4">
-            <p className="font-bold">{handymanName.split(' ')[0]}&apos;s review of you</p>
-            <div className="mt-1"><Stars value={job.handymanRating} className="h-5 w-5" /></div>
-            {job.handymanReview && <p className="mt-2 text-sm text-slate-700">{job.handymanReview}</p>}
+            <p className="font-bold">Thanks for your review</p>
+            <p className="mt-1 text-sm text-slate-600">Reviews are private. {handymanName.split(' ')[0]} only sees an overall rating on their profile, never who left it or what it said.</p>
           </section>
         ) : null}
       </div>
@@ -485,10 +472,10 @@ export default function JobDetailPage() {
           {canChat && (
             <button onClick={() => setShowChat(true)} className="btn-primary flex-1"><Icon name="chat" />Message {handymanName.split(' ')[0]}</button>
           )}
-          {job.status === 'COMPLETED' && job.handyman && !job.customerRating && (
+          {job.status === 'COMPLETED' && job.handyman && !job.customerHasRated && (
             <button onClick={() => setShowReview(true)} className="btn-primary flex-1"><Icon name="star" />Rate {handymanName.split(' ')[0]}</button>
           )}
-          {(job.status === 'CANCELLED' || job.status === 'REJECTED' || (job.status === 'COMPLETED' && (job.customerRating || !job.handyman))) && (
+          {(job.status === 'CANCELLED' || job.status === 'REJECTED' || (job.status === 'COMPLETED' && (job.customerHasRated || !job.handyman))) && (
             <button onClick={() => router.push('/customer/create-job')} className="btn-primary flex-1"><Icon name="plus" />New request</button>
           )}
         </div>

@@ -2,9 +2,11 @@ import express from 'express';
 import prisma from '../config/database.js';
 import { authenticate, authorize } from '../middleware/auth.js';
 import { calculateDistance, findNearbyHandymen, toPublicProvider } from '../services/locationService.js';
+import { hideReviews, sanitizeJob } from '../services/reviewPrivacy.js';
 import { categorizeIssue } from '../services/aiService.js';
 
 const router = express.Router();
+router.use(hideReviews);
 
 // Fallback minimum fees, used only when a category has no row in
 // service_category_configs (seed it with `npm run prisma:seed`).
@@ -24,7 +26,7 @@ const SERVICE_MIN_PRICES = {
 const SERVICE_CATEGORIES = Object.keys(SERVICE_MIN_PRICES);
 
 function emitJobUpdate(req, job) {
-  req.app.get('io')?.to(`job:${job.id}`).emit('job-status-changed', job);
+  req.app.get('io')?.to(`job:${job.id}`).emit('job-status-changed', sanitizeJob(job));
 }
 
 // Suggest a service category for a description. The customer confirms or changes it.
@@ -103,7 +105,7 @@ router.post('/', authenticate, authorize('CUSTOMER'), async (req, res) => {
       .then((handymen) => {
         const io = req.app.get('io');
         handymen.forEach((handyman) => {
-          io?.to(`user:${handyman.id}`).emit('job-available', job);
+          io?.to(`user:${handyman.id}`).emit('job-available', sanitizeJob(job));
         });
       })
       .catch((error) => console.error('Job availability notification failed:', error));
@@ -196,7 +198,7 @@ router.post('/:jobId/assign', authenticate, authorize('CUSTOMER'), async (req, r
     });
 
     emitJobUpdate(req, updatedJob);
-    req.app.get('io')?.to(`user:${handymanId}`).emit('job-assigned', updatedJob);
+    req.app.get('io')?.to(`user:${handymanId}`).emit('job-assigned', sanitizeJob(updatedJob));
     res.json(updatedJob);
   } catch (error) {
     console.error('Assign handyman error:', error);

@@ -12,8 +12,6 @@ import { isActiveStatus } from '@/lib/jobs';
 interface Job {
   id: string;
   status: string;
-  customerRating?: number | null;
-  handymanRating?: number | null;
 }
 
 // "Profile & Settings" for customers.
@@ -87,8 +85,8 @@ export default function CustomerProfilePage() {
 
   const completed = jobs.filter((job) => job.status === 'COMPLETED').length;
   const active = jobs.filter((job) => isActiveStatus(job.status)).length;
-  const received = jobs.filter((job) => job.handymanRating);
-  const myScore = received.length ? received.reduce((sum, job) => sum + (job.handymanRating || 0), 0) / received.length : null;
+  const myScore = user.customerScore && user.customerScoreCount ? user.customerScore : null;
+  const ratingCount = user.customerScoreCount || 0;
   const hasHome = user.latitude != null && user.longitude != null;
 
   return (
@@ -107,7 +105,7 @@ export default function CustomerProfilePage() {
           {[
             [completed, 'Jobs completed'],
             [active, 'Active requests'],
-            [myScore ? `${myScore.toFixed(1)} ★` : 'New', received.length ? `Rated by ${received.length} pro${received.length === 1 ? '' : 's'}` : 'Rated by pros'],
+            [myScore ? `${myScore.toFixed(1)} ★` : 'New', ratingCount ? `From ${ratingCount} rating${ratingCount === 1 ? '' : 's'}` : 'Rating'],
           ].map(([value, label]) => (
             <div key={String(label)} className="rounded-2xl border border-white/70 bg-white/60 px-2 py-3">
               <p className="text-xl font-bold">{value}</p>
@@ -145,7 +143,7 @@ export default function CustomerProfilePage() {
         </div>
         <Link href="/customer/jobs" className="flex items-center gap-3 py-3.5">
           <span className="grid h-9 w-9 place-items-center rounded-full bg-primary-100 text-primary-700"><Icon name="jobs" className="h-4 w-4" /></span>
-          <span className="flex-1 text-sm font-semibold">My jobs and reviews</span>
+          <span className="flex-1 text-sm font-semibold">My jobs</span>
           <Icon name="forward" className="h-4 w-4 text-slate-500" />
         </Link>
         <Link href="/auth/forgot-password" className="flex items-center gap-3 py-3.5">

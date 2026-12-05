@@ -34,8 +34,7 @@ interface Job {
     customerScore?: number | null;
     customerScoreCount?: number;
   };
-  handymanRating?: number | null;
-  handymanReview?: string | null;
+  handymanHasRated?: boolean;
   handyman?: {
     id: string;
     name: string;
@@ -45,8 +44,6 @@ interface Job {
   acceptedAt?: string;
   startedAt?: string;
   completedAt?: string;
-  customerRating?: number | null;
-  customerReview?: string | null;
   tripSharingExpiresAt?: string | null;
 }
 
@@ -465,7 +462,7 @@ export default function HandymanJobDetailPage() {
           </dl>
         </section>
 
-        {job.status === 'COMPLETED' && isMyJob && !job.handymanRating ? (
+        {job.status === 'COMPLETED' && isMyJob && !job.handymanHasRated ? (
           <form onSubmit={submitCustomerRating} className="glass-card p-4">
             <p className="font-bold">Rate {customerFirst}</p>
             <p className="mt-0.5 text-sm text-slate-600">How was the job from your side? Your review helps other handymen decide.</p>
@@ -484,19 +481,10 @@ export default function HandymanJobDetailPage() {
           </form>
         ) : null}
 
-        {job.status === 'COMPLETED' && isMyJob && job.handymanRating ? (
+        {job.status === 'COMPLETED' && isMyJob && job.handymanHasRated ? (
           <section className="glass-card p-4">
-            <p className="font-bold">Your review of {customerFirst}</p>
-            <div className="mt-1"><Stars value={job.handymanRating} className="h-5 w-5" /></div>
-            {job.handymanReview && <p className="mt-2 text-sm text-slate-700">{job.handymanReview}</p>}
-          </section>
-        ) : null}
-
-        {job.status === 'COMPLETED' && isMyJob && job.customerRating ? (
-          <section className="glass-card p-4">
-            <p className="font-bold">{customerFirst}&apos;s review</p>
-            <div className="mt-1"><Stars value={job.customerRating} className="h-5 w-5" /></div>
-            {job.customerReview && <p className="mt-2 text-sm text-slate-700">{job.customerReview}</p>}
+            <p className="font-bold">Thanks for your review</p>
+            <p className="mt-1 text-sm text-slate-600">Reviews are private. {customerFirst} only sees an overall rating on their profile, never who left it or what it said.</p>
           </section>
         ) : null}
       </div>

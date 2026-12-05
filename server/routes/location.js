@@ -1,8 +1,10 @@
 import express from 'express';
+import { sanitizeJob, hideReviews } from '../services/reviewPrivacy.js';
 import prisma from '../config/database.js';
 import { authenticate, authorize } from '../middleware/auth.js';
 
 const router = express.Router();
+router.use(hideReviews);
 
 // Trip sharing is opt-in by the handyman, only while a job is ACCEPTED
 // (travelling to the customer), and ends automatically after this window,
@@ -47,7 +49,7 @@ router.post('/job/:jobId/share/start', authenticate, authorize('HANDYMAN'), asyn
       include: jobInclude,
     });
 
-    req.app.get('io')?.to(`job:${job.id}`).emit('job-status-changed', updatedJob);
+    req.app.get('io')?.to(`job:${job.id}`).emit('job-status-changed', sanitizeJob(updatedJob));
     res.json(updatedJob);
   } catch (error) {
     console.error('Start trip sharing error:', error);
@@ -62,7 +64,7 @@ router.post('/job/:jobId/share/stop', authenticate, authorize('HANDYMAN'), async
     if (!job) return;
 
     const updatedJob = await stopTripSharing(prisma, job.id, jobInclude);
-    req.app.get('io')?.to(`job:${job.id}`).emit('job-status-changed', updatedJob);
+    req.app.get('io')?.to(`job:${job.id}`).emit('job-status-changed', sanitizeJob(updatedJob));
     res.json(updatedJob);
   } catch (error) {
     console.error('Stop trip sharing error:', error);

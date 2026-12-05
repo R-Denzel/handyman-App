@@ -4,9 +4,9 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import api from '@/lib/api';
 import { useAuthStore } from '@/lib/store';
-import { Screen, BrandBar, Avatar, Stars } from '@/components/ui/Screen';
+import { Screen, BrandBar, Avatar } from '@/components/ui/Screen';
 import Icon from '@/components/ui/Icon';
-import { CATEGORIES, categoryLabel, formatDate } from '@/lib/jobs';
+import { CATEGORIES, categoryLabel } from '@/lib/jobs';
 
 export default function HandymanProfilePage() {
   const router = useRouter();
@@ -27,7 +27,6 @@ export default function HandymanProfilePage() {
   const [reviewSummary, setReviewSummary] = useState<{
     rating: number;
     ratingCount: number;
-    reviews: Array<{ id: string; category: string; customerRating: number; customerReview: string | null; ratedAt: string; customerName: string }>;
   } | null>(null);
 
   useEffect(() => {
@@ -138,7 +137,7 @@ export default function HandymanProfilePage() {
         <div className="mt-5 grid grid-cols-3 gap-2 text-center">
           {[
             [reviewSummary && reviewSummary.ratingCount > 0 ? reviewSummary.rating.toFixed(1) : 'New', 'Rating'],
-            [reviewSummary?.ratingCount ?? 0, 'Reviews'],
+            [reviewSummary?.ratingCount ?? 0, 'Ratings'],
             [user?.totalJobs ?? 0, 'Jobs done'],
           ].map(([value, label]) => (
             <div key={String(label)} className="rounded-2xl border border-white/70 bg-white/60 px-2 py-3">
@@ -232,30 +231,15 @@ export default function HandymanProfilePage() {
       </form>
 
       <section className="glass-card mt-6 p-5">
-        <div className="flex items-end justify-between gap-3">
-          <h2 className="text-lg font-bold">Your reviews</h2>
-          {reviewSummary && reviewSummary.ratingCount > 0 && (
-            <p className="flex items-center gap-1 text-sm font-semibold text-slate-700">
-              <Icon name="star" filled className="h-4 w-4 text-primary-400" /> {reviewSummary.rating.toFixed(1)} · {reviewSummary.ratingCount} review{reviewSummary.ratingCount === 1 ? '' : 's'}
-            </p>
-          )}
-        </div>
-        {!reviewSummary || reviewSummary.reviews.length === 0 ? (
-          <p className="mt-2 text-sm text-slate-600">No reviews yet. Customers can rate you after a job is completed.</p>
+        <h2 className="text-lg font-bold">Your rating</h2>
+        {reviewSummary && reviewSummary.ratingCount > 0 ? (
+          <p className="mt-1 flex items-center gap-1 text-sm font-semibold text-slate-700">
+            <Icon name="star" filled className="h-4 w-4 text-primary-400" /> {reviewSummary.rating.toFixed(1)} from {reviewSummary.ratingCount} rating{reviewSummary.ratingCount === 1 ? '' : 's'}
+          </p>
         ) : (
-          <ul className="mt-3 space-y-3">
-            {reviewSummary.reviews.map((item) => (
-              <li key={item.id} className="rounded-2xl border border-white/70 bg-white/60 p-3.5">
-                <div className="flex items-center justify-between gap-2">
-                  <Stars value={item.customerRating} />
-                  <span className="text-xs text-slate-500">{formatDate(item.ratedAt)}</span>
-                </div>
-                {item.customerReview && <p className="mt-1.5 text-sm text-slate-700">&ldquo;{item.customerReview}&rdquo;</p>}
-                <p className="mt-1 text-xs text-slate-500">{item.customerName} · {categoryLabel(item.category)}</p>
-              </li>
-            ))}
-          </ul>
+          <p className="mt-1 text-sm text-slate-600">No ratings yet. Customers rate you after a completed job.</p>
         )}
+        <p className="mt-2 text-xs text-slate-500">Ratings are private. You see only your overall score, never who left it or what they wrote. A higher rating helps customers find and choose you.</p>
       </section>
 
       <button type="button" onClick={signOut} className="btn-secondary mt-4 w-full text-red-700"><Icon name="logout" />Sign out</button>

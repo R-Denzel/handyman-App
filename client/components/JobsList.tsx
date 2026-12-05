@@ -20,7 +20,7 @@ interface Job {
   extensionPrice?: number | null;
   createdAt: string;
   completedAt?: string | null;
-  customerRating?: number | null;
+  customerHasRated?: boolean;
   handyman?: { id: string; name: string } | null;
   customer?: { id: string; name: string } | null;
 }
@@ -140,7 +140,6 @@ export default function JobsList({ role }: { role: 'customer' | 'handyman' }) {
                   <span className="text-sm text-slate-500">No handyman yet</span>
                 )}
                 <span className="flex items-center gap-2 text-sm font-semibold">
-                  {job.customerRating ? <Stars value={job.customerRating} className="h-3.5 w-3.5" /> : null}
                   {formatMoney(job.finalPrice || job.basePrice)}
                 </span>
               </div>
