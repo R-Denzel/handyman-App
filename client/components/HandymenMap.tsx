@@ -127,6 +127,7 @@ export default function HandymenMap({
       });
       mapRef.current = map;
       syncMarkers();
+      syncRoute();
     });
     return () => {
       cancelled = true;
@@ -186,16 +187,24 @@ export default function HandymenMap({
   useEffect(syncMarkers, [handymen, selectedId]);
 
   // Route line from the travelling handyman to the job, kept in view as they move.
-  useEffect(() => {
+  // Reads refs so it also works right after the map has been created.
+  const routeFromRef = useRef(routeFrom);
+  routeFromRef.current = routeFrom;
+  const centerRef = useRef(center);
+  centerRef.current = center;
+
+  function syncRoute() {
     const L = leafletRef.current;
     const map = mapRef.current;
     if (!L || !map) return;
-    if (!routeFrom) {
+    const from = routeFromRef.current;
+    const to = centerRef.current;
+    if (!from) {
       routeRef.current?.remove();
       routeRef.current = null;
       return;
     }
-    const points: Leaflet.LatLngTuple[] = [[routeFrom.lat, routeFrom.lng], [center.lat, center.lng]];
+    const points: Leaflet.LatLngTuple[] = [[from.lat, from.lng], [to.lat, to.lng]];
     if (!routeRef.current) {
       routeRef.current = L.polyline(points, { color: '#fbbf24', weight: 4, opacity: 0.95, dashArray: '2 10', lineCap: 'round' }).addTo(map);
     } else {
@@ -205,7 +214,9 @@ export default function HandymenMap({
     if (!map.getBounds().pad(-0.12).contains(bounds)) {
       map.fitBounds(bounds, { padding: [48, 48], maxZoom: 16, animate: false });
     }
-  }, [routeFrom?.lat, routeFrom?.lng, center.lat, center.lng, handymen.length]);
+  }
+
+  useEffect(syncRoute, [routeFrom?.lat, routeFrom?.lng, center.lat, center.lng]);
 
   // Wander: every few seconds each icon glides to a nearby point.
   useEffect(() => {
