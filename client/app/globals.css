@@ -121,3 +121,17 @@ a {
   box-shadow: 0 1px 3px rgba(15, 23, 42, .2);
 }
 .hm-map { isolation: isolate; }
+
+/* Sign-in / sign-up hero photos: Stitch crossfade, one photo every 4s. */
+@keyframes hero-crossfade {
+  0% { opacity: 0; }
+  8% { opacity: 1; }
+  33% { opacity: 1; }
+  41% { opacity: 0; }
+  100% { opacity: 0; }
+}
+.hero-slide { opacity: 0; animation: hero-crossfade 12s infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .hero-slide { animation: none; }
+  .hero-slide:first-child { opacity: 1; }
+}

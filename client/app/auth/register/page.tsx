@@ -54,6 +54,7 @@ export default function RegisterPage() {
   return (
     <AuthLayout
       tagline="Book local pros in minutes"
+      firstPhoto="electrician"
       title="Create Account"
       subtitle={isHandyman ? 'Offer your skills to customers near you.' : 'Get help with repairs around your home.'}
       footer={<>Already have an account? <Link href="/auth/login" className="font-bold text-primary-700 hover:underline">Sign in</Link></>}
