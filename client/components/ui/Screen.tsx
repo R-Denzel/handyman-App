@@ -69,7 +69,8 @@ export function BrandBar({ name, right, href }: { name?: string; right?: React.R
         <span className="grid h-10 w-10 place-items-center rounded-full border-2 border-white/80 bg-ink text-sm font-bold text-primary-400">
           {name ? initials(name) : 'H'}
         </span>
-        <span className="text-base font-bold tracking-tight">HandyMan</span>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/logo.png" alt="HandyMan" className="h-8 w-auto" />
       </Link>
       {right}
     </header>
@@ -78,9 +79,9 @@ export function BrandBar({ name, right, href }: { name?: string; right?: React.R
 
 export function BrandMark({ dark = false }: { dark?: boolean }) {
   return (
-    <span className={`inline-flex items-center gap-2 rounded-full px-3.5 py-2 text-[15px] font-bold backdrop-blur ${dark ? 'bg-ink/80 text-white' : 'border border-white/70 bg-white/70 text-ink'}`}>
-      <span className="h-5 w-5 rounded-full bg-primary-400" />
-      HandyMan
+    <span className={`inline-flex items-center rounded-full px-3.5 py-1.5 backdrop-blur ${dark ? 'bg-ink/80' : 'border border-white/70 bg-white/80'}`}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={dark ? '/logo-light.png' : '/logo.png'} alt="HandyMan" className="h-8 w-auto" />
     </span>
   );
 }
