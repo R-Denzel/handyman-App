@@ -19,9 +19,9 @@ export const categoryLabel = (value?: string | null) =>
 export const categoryIcon = (value?: string | null) =>
   CATEGORIES.find((item) => item.value === value)?.icon || 'wrench';
 
-// One place to change the currency once it is decided.
+// Prices are in Ugandan shillings (whole numbers). One place to change the currency.
 export const formatMoney = (amount?: number | null) =>
-  amount === undefined || amount === null ? '—' : `$${Number(amount).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+  amount === undefined || amount === null ? '—' : `UGX ${Math.round(Number(amount)).toLocaleString('en-UG')}`;
 
 export const shortJobId = (id: string) => `#HM-${id.slice(-6).toUpperCase()}`;
 

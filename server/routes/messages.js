@@ -1,6 +1,7 @@
 import express from 'express';
 import prisma from '../config/database.js';
 import { authenticate } from '../middleware/auth.js';
+import { publishMessage } from '../services/realtime.js';
 
 const router = express.Router();
 
@@ -25,8 +26,10 @@ router.get('/job/:jobId', authenticate, async (req, res) => {
       return res.status(403).json({ error: 'Access denied' });
     }
 
+    // Polling clients pass ?after=<ISO time> to fetch only newer messages.
+    const after = req.query.after ? new Date(String(req.query.after)) : null;
     const messages = await prisma.message.findMany({
-      where: { jobId },
+      where: { jobId, ...(after && !Number.isNaN(after.getTime()) ? { createdAt: { gt: after } } : {}) },
       include: {
         sender: {
           select: {
@@ -92,10 +95,7 @@ router.post('/', authenticate, async (req, res) => {
       },
     });
 
-    req.app.get('io')
-      ?.to(`job:${jobId}`)
-      .except(`user:${req.user.id}`)
-      .emit('message', message);
+    publishMessage(req, jobId, req.user.id, message);
     res.status(201).json(message);
   } catch (error) {
     console.error('Send message error:', error);

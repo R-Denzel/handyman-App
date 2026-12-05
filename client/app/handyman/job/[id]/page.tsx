@@ -417,7 +417,7 @@ export default function HandymanJobDetailPage() {
                 <p className="mt-1 text-sm text-slate-600">Found more work than expected? Ask {customerFirst} to approve an extra amount.</p>
                 <div className="mt-3 flex gap-2">
                   <label htmlFor="extension" className="sr-only">Additional amount</label>
-                  <input id="extension" type="number" min="0.01" step="0.01" value={extensionPrice} onChange={(e) => setExtensionPrice(e.target.value)} placeholder="Additional amount" className="field py-3" />
+                  <input id="extension" type="number" min="1" step="any" inputMode="numeric" value={extensionPrice} onChange={(e) => setExtensionPrice(e.target.value)} placeholder="Additional amount (UGX)" className="field py-3" />
                   <button onClick={requestExtension} disabled={actionLoading} className="btn-dark shrink-0 px-5 py-3">{actionLoading ? 'Sending…' : 'Send'}</button>
                 </div>
               </>

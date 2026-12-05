@@ -1,7 +1,10 @@
 import axios from 'axios';
 
 // Accept NEXT_PUBLIC_API_URL with or without a trailing /api (the README documents it without).
-const rawApiUrl = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000').replace(/\/+$/, '');
+// When it is not set: localhost talks to the local server on port 5000, and any
+// other host (for example a Vercel deployment) uses the same domain's /api.
+const onLocalhost = typeof window !== 'undefined' && ['localhost', '127.0.0.1'].includes(window.location.hostname);
+const rawApiUrl = (process.env.NEXT_PUBLIC_API_URL ?? (typeof window === 'undefined' || onLocalhost ? 'http://localhost:5000' : '')).replace(/\/+$/, '');
 const API_URL = rawApiUrl.endsWith('/api') ? rawApiUrl : `${rawApiUrl}/api`;
 
 const api = axios.create({
