@@ -55,10 +55,10 @@ function handymanIcon(L: typeof Leaflet, selected: boolean) {
 }
 
 function youIcon(L: typeof Leaflet, label: string) {
-  const inner = '<circle cx="16" cy="15.5" r="5.5" fill="#fff"/>';
+  const inner = '<circle cx="16" cy="15.5" r="5.5" fill="#121c2a"/>';
   return L.divIcon({
     className: 'hm-marker',
-    html: `<div class="hm-you-wrap"><div class="hm-halo"></div><div class="hm-halo hm-halo-2"></div>${pinSvg('#121c2a', inner, 34, 44)}<div class="hm-you-label">${label}</div></div>`,
+    html: `<div class="hm-you-wrap"><div class="hm-halo"></div><div class="hm-halo hm-halo-2"></div>${pinSvg('#ffffff', inner, 34, 44)}<div class="hm-you-label">${label}</div></div>`,
     iconSize: [34, 44],
     iconAnchor: [17, 42],
   });
@@ -112,6 +112,7 @@ export default function HandymenMap({
         icon: youIcon(L, centerLabel),
         zIndexOffset: 1000,
         keyboard: false,
+        interactive: false,
       }).addTo(map);
       // Icons glide between positions, but must jump instantly on zoom.
       const container = map.getContainer();

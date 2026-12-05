@@ -292,7 +292,7 @@ export default function CustomerDashboard() {
           <span className="font-semibold text-white/60">Key:</span>
           <span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-primary-400" />Available now</span>
           <span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-mint-200" />Selected</span>
-          <span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-[#121c2a] ring-1 ring-white/70" />You</span>
+          <span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-white" />You</span>
         </div>
         <p className="mt-2 text-xs text-white/50">Icons show approximate areas, not exact locations.</p>
       </section>
