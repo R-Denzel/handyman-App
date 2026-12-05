@@ -4,10 +4,16 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import api from '@/lib/api';
 import { useAuthStore } from '@/lib/store';
-import Map from '@/components/Map';
+import dynamic from 'next/dynamic';
+import type { MapHandyman } from '@/components/HandymenMap';
 import { Screen, TopBar } from '@/components/ui/Screen';
 import Icon from '@/components/ui/Icon';
 import { CATEGORIES } from '@/lib/jobs';
+
+const HandymenMap = dynamic(() => import('@/components/HandymenMap'), {
+  ssr: false,
+  loading: () => <div className="h-[240px] animate-pulse rounded-2xl bg-white/50" />,
+});
 
 const DESCRIPTION_LIMIT = 1000;
 
@@ -80,6 +86,24 @@ export default function CreateJobPage() {
     }, 800);
     return () => clearTimeout(timer);
   }, [description, categoryTouched]);
+
+  // Show the same live handymen map as the home screen, around the job pin,
+  // narrowed to the chosen service once there is one.
+  const [nearby, setNearby] = useState<MapHandyman[]>([]);
+  useEffect(() => {
+    if (!location) return;
+    const timer = setTimeout(() => {
+      api.get('/handymen/nearby', { params: { lat: location.lat, lng: location.lng, ...(category ? { category } : {}) } })
+        .then((response) => setNearby(response.data.map((handyman: any) => ({
+          id: handyman.id,
+          name: handyman.name,
+          latitude: handyman.approximateLocation.latitude,
+          longitude: handyman.approximateLocation.longitude,
+        }))))
+        .catch(() => setNearby([]));
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [location?.lat, location?.lng, category]);
 
   const detectLocation = () => {
     const savedLocation = user?.latitude !== undefined && user?.longitude !== undefined && user.latitude !== null && user.longitude !== null
@@ -361,14 +385,18 @@ export default function CreateJobPage() {
 
           <div className="mt-3 overflow-hidden rounded-2xl border border-white/70">
             {location ? (
-              <Map
+              <HandymenMap
                 center={location}
-                onLocationSelect={(loc) => {
+                centerLabel="Job"
+                handymen={nearby}
+                animate
+                zoom={14}
+                height="240px"
+                onMapClick={(loc) => {
                   setLocation(loc);
                   setLocationInputs({ latitude: String(loc.lat), longitude: String(loc.lng) });
                   setLocationError('');
                 }}
-                height="220px"
               />
             ) : (
               <div className="grid h-40 place-items-center bg-white/40 p-5 text-center">
@@ -381,7 +409,14 @@ export default function CreateJobPage() {
             )}
           </div>
           {location && (
-            <p className="mt-2 text-xs text-slate-600">Pinned at {location.lat.toFixed(5)}, {location.lng.toFixed(5)}.{process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ? ' Tap the map to move the pin.' : ''}</p>
+            <p className="mt-2 text-xs text-slate-600">
+              <strong className="font-semibold text-ink">
+                {nearby.length === 0
+                  ? `No available ${categoryLabel ? categoryLabel.toLowerCase() + ' ' : ''}handymen within 10 km yet.`
+                  : `${nearby.length} ${categoryLabel ? categoryLabel.toLowerCase() + ' ' : ''}handym${nearby.length === 1 ? 'a' : 'e'}n nearby.`}
+              </strong>{' '}
+              Tap the map to move the job pin. Icons show approximate areas.
+            </p>
           )}
           {locationError && <p role="status" className="mt-3 rounded-2xl bg-primary-50/90 px-3 py-2 text-sm text-primary-800">{locationError}</p>}
 

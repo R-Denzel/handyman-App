@@ -150,6 +150,15 @@ export default function JobDetailPage() {
     }
   };
 
+  // While no handyman is chosen, show the available ones on the job map too.
+  const waitingForChoice = job?.status === 'PENDING' && !job?.handyman;
+  useEffect(() => {
+    if (!waitingForChoice) return;
+    api.get(`/jobs/${jobId}/handymen`)
+      .then((response) => setHandymen(response.data))
+      .catch(() => undefined);
+  }, [waitingForChoice, jobId]);
+
   const fetchLocationUpdates = async () => {
     try {
       const response = await api.get(`/location/job/${jobId}`);
@@ -299,7 +308,13 @@ export default function JobDetailPage() {
             <HandymenMap
               center={{ lat: job.latitude, lng: job.longitude }}
               centerLabel="Job"
-              handymen={latestPosition ? [{ id: 'trip', name: handymanName, latitude: latestPosition.latitude, longitude: latestPosition.longitude }] : []}
+              handymen={latestPosition
+                ? [{ id: 'trip', name: handymanName, latitude: latestPosition.latitude, longitude: latestPosition.longitude }]
+                : waitingForChoice
+                  ? handymen.filter((h) => h.approximateLocation).map((h) => ({ id: h.id, name: h.name, latitude: h.approximateLocation!.latitude, longitude: h.approximateLocation!.longitude }))
+                  : []}
+              animate={waitingForChoice}
+              onSelect={waitingForChoice ? () => setShowHandymen(true) : undefined}
               height="200px"
               zoom={14}
             />

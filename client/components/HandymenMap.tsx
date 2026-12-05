@@ -22,6 +22,8 @@ interface HandymenMapProps {
   onSelect?: (id: string) => void;
   height?: string;
   zoom?: number;
+  /** Tap the map to move the center pin (e.g. the job location). */
+  onMapClick?: (location: { lat: number; lng: number }) => void;
 }
 
 // How far (km) an icon may wander from its approximate position.
@@ -58,6 +60,7 @@ export default function HandymenMap({
   onSelect,
   height = '320px',
   zoom = 14,
+  onMapClick,
 }: HandymenMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const leafletRef = useRef<typeof Leaflet | null>(null);
@@ -66,6 +69,8 @@ export default function HandymenMap({
   const markersRef = useRef(new Map<string, { marker: Leaflet.Marker; base: Leaflet.LatLngLiteral }>());
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
+  const onMapClickRef = useRef(onMapClick);
+  onMapClickRef.current = onMapClick;
 
   // Create the map once (Leaflet needs the browser, so it is loaded here).
   useEffect(() => {
@@ -95,6 +100,9 @@ export default function HandymenMap({
       const container = map.getContainer();
       map.on('zoomstart', () => container.classList.add('hm-no-glide'));
       map.on('zoomend', () => setTimeout(() => container.classList.remove('hm-no-glide'), 50));
+      map.on('click', (event: Leaflet.LeafletMouseEvent) => {
+        onMapClickRef.current?.({ lat: event.latlng.lat, lng: event.latlng.lng });
+      });
       mapRef.current = map;
       syncMarkers();
     });
