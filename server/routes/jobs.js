@@ -92,6 +92,8 @@ router.post('/', authenticate, authorize('CUSTOMER'), async (req, res) => {
             email: true,
             phone: true,
             avatar: true,
+            customerScore: true,
+            customerScoreCount: true,
           },
         },
       },
@@ -188,8 +190,8 @@ router.post('/:jobId/assign', authenticate, authorize('CUSTOMER'), async (req, r
     const updatedJob = await prisma.job.findUnique({
       where: { id: jobId },
       include: {
-        customer: { select: { id: true, name: true, phone: true, avatar: true } },
-        handyman: { select: { id: true, name: true, phone: true, avatar: true } },
+        customer: { select: { id: true, name: true, phone: true, avatar: true, customerScore: true, customerScoreCount: true } },
+        handyman: { select: { id: true, name: true, phone: true, avatar: true, rating: true, ratingCount: true } },
       },
     });
 
@@ -224,8 +226,8 @@ router.post('/:jobId/cancel', authenticate, authorize('CUSTOMER'), async (req, r
     const job = await prisma.job.findUnique({
       where: { id: jobId },
       include: {
-        customer: { select: { id: true, name: true, phone: true, avatar: true } },
-        handyman: { select: { id: true, name: true, phone: true, avatar: true } },
+        customer: { select: { id: true, name: true, phone: true, avatar: true, customerScore: true, customerScoreCount: true } },
+        handyman: { select: { id: true, name: true, phone: true, avatar: true, rating: true, ratingCount: true } },
       },
     });
 
@@ -285,6 +287,8 @@ router.post('/:jobId/accept', authenticate, authorize('HANDYMAN'), async (req, r
             email: true,
             phone: true,
             avatar: true,
+            customerScore: true,
+            customerScoreCount: true,
           },
         },
         handyman: {
@@ -294,6 +298,8 @@ router.post('/:jobId/accept', authenticate, authorize('HANDYMAN'), async (req, r
             email: true,
             phone: true,
             avatar: true,
+            customerScore: true,
+            customerScoreCount: true,
           },
         },
       },
@@ -339,8 +345,8 @@ router.post('/:jobId/reject', authenticate, authorize('HANDYMAN'), async (req, r
     const updatedJob = await prisma.job.findUnique({
       where: { id: jobId },
       include: {
-        customer: { select: { id: true, name: true, phone: true, avatar: true } },
-        handyman: { select: { id: true, name: true, phone: true, avatar: true } },
+        customer: { select: { id: true, name: true, phone: true, avatar: true, customerScore: true, customerScoreCount: true } },
+        handyman: { select: { id: true, name: true, phone: true, avatar: true, rating: true, ratingCount: true } },
       },
     });
     emitJobUpdate(req, updatedJob);
@@ -386,6 +392,8 @@ router.post('/:jobId/start', authenticate, authorize('HANDYMAN'), async (req, re
             email: true,
             phone: true,
             avatar: true,
+            customerScore: true,
+            customerScoreCount: true,
           },
         },
         handyman: {
@@ -395,6 +403,8 @@ router.post('/:jobId/start', authenticate, authorize('HANDYMAN'), async (req, re
             email: true,
             phone: true,
             avatar: true,
+            customerScore: true,
+            customerScoreCount: true,
           },
         },
       },
@@ -444,6 +454,8 @@ router.post('/:jobId/request-extension', authenticate, authorize('HANDYMAN'), as
             email: true,
             phone: true,
             avatar: true,
+            customerScore: true,
+            customerScoreCount: true,
           },
         },
         handyman: {
@@ -453,6 +465,8 @@ router.post('/:jobId/request-extension', authenticate, authorize('HANDYMAN'), as
             email: true,
             phone: true,
             avatar: true,
+            customerScore: true,
+            customerScoreCount: true,
           },
         },
       },
@@ -498,6 +512,8 @@ router.post('/:jobId/approve-extension', authenticate, authorize('CUSTOMER'), as
             email: true,
             phone: true,
             avatar: true,
+            customerScore: true,
+            customerScoreCount: true,
           },
         },
         handyman: {
@@ -507,6 +523,8 @@ router.post('/:jobId/approve-extension', authenticate, authorize('CUSTOMER'), as
             email: true,
             phone: true,
             avatar: true,
+            customerScore: true,
+            customerScoreCount: true,
           },
         },
       },
@@ -546,7 +564,7 @@ router.post('/:jobId/decline-extension', authenticate, authorize('CUSTOMER'), as
     const updatedJob = await prisma.job.findUnique({
       where: { id: jobId },
       include: {
-        customer: { select: { id: true, name: true, email: true, phone: true, avatar: true } },
+        customer: { select: { id: true, name: true, email: true, phone: true, avatar: true, customerScore: true, customerScoreCount: true } },
         handyman: { select: { id: true, name: true, email: true, phone: true, avatar: true } },
       },
     });
@@ -597,17 +615,21 @@ router.post('/:jobId/rate', authenticate, authorize('CUSTOMER'), async (req, res
       const stats = await tx.job.aggregate({
         where: { handymanId: job.handymanId, customerRating: { not: null } },
         _avg: { customerRating: true },
+        _count: { customerRating: true },
       });
       await tx.user.update({
         where: { id: job.handymanId },
-        data: { rating: Math.round((stats._avg.customerRating || 0) * 10) / 10 },
+        data: {
+          rating: Math.round((stats._avg.customerRating || 0) * 10) / 10,
+          ratingCount: stats._count.customerRating,
+        },
       });
 
       return tx.job.findUnique({
         where: { id: jobId },
         include: {
-          customer: { select: { id: true, name: true, email: true, phone: true, avatar: true } },
-          handyman: { select: { id: true, name: true, email: true, phone: true, avatar: true, rating: true } },
+          customer: { select: { id: true, name: true, email: true, phone: true, avatar: true, customerScore: true, customerScoreCount: true } },
+          handyman: { select: { id: true, name: true, email: true, phone: true, avatar: true, rating: true, ratingCount: true } },
         },
       });
     });
@@ -624,6 +646,69 @@ router.post('/:jobId/rate', authenticate, authorize('CUSTOMER'), async (req, res
     res.json(updatedJob);
   } catch (error) {
     console.error('Rate job error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// Rate and review the customer after a completed job (Handyman, once per job).
+router.post('/:jobId/rate-customer', authenticate, authorize('HANDYMAN'), async (req, res) => {
+  try {
+    const { jobId } = req.params;
+    const { rating } = req.body;
+    const review = typeof req.body.review === 'string' ? req.body.review.trim() : '';
+
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+      return res.status(400).json({ error: 'Rating must be a whole number from 1 to 5' });
+    }
+    if (req.body.review !== undefined && req.body.review !== null && typeof req.body.review !== 'string') {
+      return res.status(400).json({ error: 'Review must be text' });
+    }
+    if (review.length > 1000) {
+      return res.status(400).json({ error: 'Reviews must be 1,000 characters or fewer' });
+    }
+
+    const updatedJob = await prisma.$transaction(async (tx) => {
+      const rated = await tx.job.updateMany({
+        where: { id: jobId, handymanId: req.user.id, status: 'COMPLETED', handymanRating: null },
+        data: { handymanRating: rating, handymanReview: review || null, handymanRatedAt: new Date() },
+      });
+      if (rated.count === 0) return null;
+
+      const job = await tx.job.findUnique({ where: { id: jobId } });
+      const stats = await tx.job.aggregate({
+        where: { customerId: job.customerId, handymanRating: { not: null } },
+        _avg: { handymanRating: true },
+        _count: { handymanRating: true },
+      });
+      await tx.user.update({
+        where: { id: job.customerId },
+        data: {
+          customerScore: Math.round((stats._avg.handymanRating || 0) * 10) / 10,
+          customerScoreCount: stats._count.handymanRating,
+        },
+      });
+
+      return tx.job.findUnique({
+        where: { id: jobId },
+        include: {
+          customer: { select: { id: true, name: true, email: true, phone: true, avatar: true, customerScore: true, customerScoreCount: true } },
+          handyman: { select: { id: true, name: true, email: true, phone: true, avatar: true, rating: true, ratingCount: true } },
+        },
+      });
+    });
+
+    if (!updatedJob) {
+      const job = await prisma.job.findUnique({ where: { id: jobId } });
+      if (!job) return res.status(404).json({ error: 'Job not found' });
+      if (job.handymanId !== req.user.id) return res.status(403).json({ error: 'Access denied' });
+      if (job.handymanRating !== null) return res.status(409).json({ error: 'You have already rated this customer' });
+      return res.status(400).json({ error: 'Only completed jobs can be rated' });
+    }
+
+    emitJobUpdate(req, updatedJob);
+    res.json(updatedJob);
+  } catch (error) {
+    console.error('Rate customer error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
 });
@@ -662,6 +747,8 @@ router.post('/:jobId/complete', authenticate, authorize('HANDYMAN'), async (req,
             email: true,
             phone: true,
             avatar: true,
+            customerScore: true,
+            customerScoreCount: true,
           },
         },
         handyman: {
@@ -671,6 +758,8 @@ router.post('/:jobId/complete', authenticate, authorize('HANDYMAN'), async (req,
             email: true,
             phone: true,
             avatar: true,
+            customerScore: true,
+            customerScoreCount: true,
           },
         },
       },
@@ -727,6 +816,8 @@ router.get('/', authenticate, async (req, res) => {
             email: true,
             phone: true,
             avatar: true,
+            customerScore: true,
+            customerScoreCount: true,
           },
         },
         handyman: {
@@ -736,6 +827,8 @@ router.get('/', authenticate, async (req, res) => {
             email: true,
             phone: true,
             avatar: true,
+            customerScore: true,
+            customerScoreCount: true,
           },
         },
       },
@@ -781,6 +874,8 @@ router.get('/:jobId', authenticate, async (req, res) => {
             email: true,
             phone: true,
             avatar: true,
+            customerScore: true,
+            customerScoreCount: true,
           },
         },
         handyman: {
@@ -790,6 +885,8 @@ router.get('/:jobId', authenticate, async (req, res) => {
             email: true,
             phone: true,
             avatar: true,
+            customerScore: true,
+            customerScoreCount: true,
           },
         },
       },

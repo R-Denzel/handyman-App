@@ -31,7 +31,11 @@ interface Job {
     id: string;
     name: string;
     phone?: string;
+    customerScore?: number | null;
+    customerScoreCount?: number;
   };
+  handymanRating?: number | null;
+  handymanReview?: string | null;
   handyman?: {
     id: string;
     name: string;
@@ -60,6 +64,8 @@ export default function HandymanJobDetailPage() {
   const [now, setNow] = useState(() => Date.now());
   const [sharingError, setSharingError] = useState('');
   const [showChat, setShowChat] = useState(false);
+  const [custRating, setCustRating] = useState(0);
+  const [custReview, setCustReview] = useState('');
 
   const jobId = params.id as string;
 
@@ -218,6 +224,25 @@ export default function HandymanJobDetailPage() {
     }
   };
 
+  const submitCustomerRating = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (custRating < 1) {
+      setActionError('Choose a star rating first.');
+      return;
+    }
+    setActionLoading(true);
+    setActionError('');
+    try {
+      const response = await api.post(`/jobs/${jobId}/rate-customer`, { rating: custRating, review: custReview.trim().slice(0, 1000) });
+      setJob(response.data);
+      setActionSuccess('Thanks, your review was saved.');
+    } catch (error: any) {
+      setActionError(error.response?.data?.error || 'Could not save your review. Please try again.');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   const completeJob = async () => {
     if (!confirm('Mark this job as completed?')) return;
 
@@ -333,7 +358,14 @@ export default function HandymanJobDetailPage() {
             <Avatar name={job.customer.name} ring />
             <div className="min-w-0">
               <p className="truncate text-lg font-bold">{job.customer.name}</p>
-              <p className="text-sm text-slate-600">Customer</p>
+              <p className="flex items-center gap-1 text-sm text-slate-600">
+                Customer
+                {job.customer.customerScore && job.customer.customerScoreCount ? (
+                  <span className="inline-flex items-center gap-0.5 font-semibold text-slate-700">
+                    · <Icon name="star" filled className="h-3.5 w-3.5 text-primary-400" /> {job.customer.customerScore.toFixed(1)} ({job.customer.customerScoreCount})
+                  </span>
+                ) : <span> · New customer</span>}
+              </p>
             </div>
           </div>
           <div className="flex gap-2">
@@ -432,6 +464,33 @@ export default function HandymanJobDetailPage() {
             {job.finalPrice ? <div className="flex justify-between py-2.5"><dt className="font-semibold">Agreed total</dt><dd className="font-bold">{formatMoney(job.finalPrice)}</dd></div> : null}
           </dl>
         </section>
+
+        {job.status === 'COMPLETED' && isMyJob && !job.handymanRating ? (
+          <form onSubmit={submitCustomerRating} className="glass-card p-4">
+            <p className="font-bold">Rate {customerFirst}</p>
+            <p className="mt-0.5 text-sm text-slate-600">How was the job from your side? Your review helps other handymen decide.</p>
+            <div className="mt-3 flex justify-center gap-2" role="radiogroup" aria-label="Star rating">
+              {[1, 2, 3, 4, 5].map((star) => (
+                <button key={star} type="button" role="radio" aria-checked={custRating === star} aria-label={`${star} star${star > 1 ? 's' : ''}`} onClick={() => setCustRating(star)}
+                  className="rounded-full p-1 transition hover:scale-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500">
+                  <Icon name="star" filled={star <= custRating} className={`h-9 w-9 ${star <= custRating ? 'text-primary-400' : 'text-slate-300'}`} />
+                </button>
+              ))}
+            </div>
+            <label htmlFor="cust-review" className="sr-only">Add a note</label>
+            <textarea id="cust-review" value={custReview} onChange={(e) => setCustReview(e.target.value)} maxLength={900} rows={3}
+              placeholder="Optional note, for example: clear directions, ready on time" className="field mt-3 w-full resize-none" />
+            <button type="submit" disabled={actionLoading || custRating < 1} className="btn-primary mt-3 w-full">{actionLoading ? 'Saving…' : 'Submit review'}</button>
+          </form>
+        ) : null}
+
+        {job.status === 'COMPLETED' && isMyJob && job.handymanRating ? (
+          <section className="glass-card p-4">
+            <p className="font-bold">Your review of {customerFirst}</p>
+            <div className="mt-1"><Stars value={job.handymanRating} className="h-5 w-5" /></div>
+            {job.handymanReview && <p className="mt-2 text-sm text-slate-700">{job.handymanReview}</p>}
+          </section>
+        ) : null}
 
         {job.status === 'COMPLETED' && isMyJob && job.customerRating ? (
           <section className="glass-card p-4">

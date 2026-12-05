@@ -44,6 +44,8 @@ interface Job {
   completedAt?: string;
   customerRating?: number | null;
   customerReview?: string | null;
+  handymanRating?: number | null;
+  handymanReview?: string | null;
   tripSharingExpiresAt?: string | null;
 }
 
@@ -53,6 +55,8 @@ interface Handyman {
   phone?: string;
   bio?: string;
   rating?: number;
+  ratingCount?: number;
+  topRated?: boolean;
   totalJobs: number;
   distance: number;
   serviceCategories?: string[];
@@ -454,6 +458,14 @@ export default function JobDetailPage() {
             {job.customerReview && <p className="mt-2 text-sm text-slate-700">{job.customerReview}</p>}
           </section>
         ) : null}
+
+        {job.status === 'COMPLETED' && job.handymanRating ? (
+          <section className="glass-card p-4">
+            <p className="font-bold">{handymanName.split(' ')[0]}&apos;s review of you</p>
+            <div className="mt-1"><Stars value={job.handymanRating} className="h-5 w-5" /></div>
+            {job.handymanReview && <p className="mt-2 text-sm text-slate-700">{job.handymanReview}</p>}
+          </section>
+        ) : null}
       </div>
 
       {/* Bottom actions */}
@@ -586,7 +598,7 @@ export default function JobDetailPage() {
                     <p className="mt-1">No available professional offers this service within 10 km right now. Nearby pros will still see your request, and you can check again later.</p>
                   </div>
                 ) : (
-                  handymen.map((handyman) => (
+                  handymen.map((handyman, index) => (
                     <div
                       key={handyman.id}
                       id={`handyman-${handyman.id}`}
@@ -597,9 +609,15 @@ export default function JobDetailPage() {
                         <Avatar name={handyman.name} size="sm" />
                         <div className="min-w-0 flex-1">
                           <h3 className="truncate font-bold">{handyman.name}</h3>
+                          {(index === 0 || handyman.topRated) && (
+                            <p className="mb-0.5 flex gap-1">
+                              {index === 0 && handymen.length > 1 && <span className="rounded-full bg-mint-200 px-2 py-0.5 text-[10px] font-bold text-mint-700">Best match</span>}
+                              {handyman.topRated && <span className="rounded-full bg-primary-400 px-2 py-0.5 text-[10px] font-bold text-[#261a00]">Top rated</span>}
+                            </p>
+                          )}
                           <p className="flex items-center gap-1 text-xs text-slate-600">
                             <Icon name="star" filled className="h-3.5 w-3.5 text-primary-400" />
-                            {handyman.rating ? handyman.rating.toFixed(1) : 'New'} · {handyman.totalJobs} job{handyman.totalJobs === 1 ? '' : 's'} · {formatApproxDistance(handyman.distance)}
+                            {handyman.rating && handyman.ratingCount ? `${handyman.rating.toFixed(1)} (${handyman.ratingCount})` : 'New'} · {handyman.totalJobs} job{handyman.totalJobs === 1 ? '' : 's'} · {formatApproxDistance(handyman.distance)}
                           </p>
                         </div>
                         <button onClick={() => selectHandyman(handyman.id)} disabled={actionLoading} className="btn-primary shrink-0 px-4 py-2 text-sm">

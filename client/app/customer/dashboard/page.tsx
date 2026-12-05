@@ -21,6 +21,8 @@ interface NearbyHandyman {
   id: string;
   name: string;
   rating?: number;
+  ratingCount?: number;
+  topRated?: boolean;
   totalJobs: number;
   distance: number;
   serviceCategories: string[];
@@ -250,7 +252,7 @@ export default function CustomerDashboard() {
                   <p className="truncate font-bold">{handyman.name}</p>
                   <p className="flex items-center gap-1 text-xs text-white/70">
                     <Icon name="star" filled className="h-3.5 w-3.5 text-primary-400" />
-                    {handyman.rating ? handyman.rating.toFixed(1) : 'New'} · {formatApproxDistance(handyman.distance)}
+                    {handyman.rating && handyman.ratingCount ? `${handyman.rating.toFixed(1)} (${handyman.ratingCount})` : 'New'} · {formatApproxDistance(handyman.distance)}{handyman.topRated ? <span className="ml-1 rounded-full bg-primary-400 px-1.5 py-0.5 text-[10px] font-bold text-[#261a00]">Top rated</span> : null}
                   </p>
                   <p className="truncate text-xs text-white/60">{handyman.serviceCategories.map(categoryLabel).join(', ')}</p>
                 </div>
@@ -274,7 +276,7 @@ export default function CustomerDashboard() {
                   <p className="truncate font-bold">{selected.name}</p>
                   <p className="flex items-center gap-1 text-xs text-white/70">
                     <Icon name="star" filled className="h-3.5 w-3.5 text-primary-400" />
-                    {selected.rating ? selected.rating.toFixed(1) : 'New'} · {formatApproxDistance(selected.distance)}
+                    {selected.rating && selected.ratingCount ? `${selected.rating.toFixed(1)} (${selected.ratingCount})` : 'New'} · {formatApproxDistance(selected.distance)}{selected.topRated ? <span className="ml-1 rounded-full bg-primary-400 px-1.5 py-0.5 text-[10px] font-bold text-[#261a00]">Top rated</span> : null}
                   </p>
                   <p className="truncate text-xs text-white/60">{selected.serviceCategories.map(categoryLabel).join(', ')}</p>
                 </div>
