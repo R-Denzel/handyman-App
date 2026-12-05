@@ -6,6 +6,9 @@ import AuthBootstrap from '@/components/AuthBootstrap'
 export const metadata: Metadata = {
   title: 'HandyMan — Trusted help at your doorstep',
   description: 'Request local professionals for home repairs and follow the job from request to review.',
+  applicationName: 'HandyMan',
+  // iOS "Add to Home Screen": uses app/apple-icon.png and opens full screen.
+  appleWebApp: { capable: true, title: 'HandyMan', statusBarStyle: 'default' },
 }
 
 export const viewport: Viewport = {
