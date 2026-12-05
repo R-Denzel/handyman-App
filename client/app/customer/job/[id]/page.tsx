@@ -7,7 +7,7 @@ import { useAuthStore } from '@/lib/store';
 import { getSocket } from '@/lib/socket';
 import Chat from '@/components/Chat';
 import dynamic from 'next/dynamic';
-import { formatApproxDistance } from '@/lib/format';
+import { formatApproxDistance, distanceKm, formatLiveDistance } from '@/lib/format';
 import { Screen, TopBar, Avatar, Stars, LoadingScreen } from '@/components/ui/Screen';
 import Icon from '@/components/ui/Icon';
 import { categoryLabel, categoryIcon, formatMoney, formatTime, shortJobId, statusLabel } from '@/lib/jobs';
@@ -304,7 +304,7 @@ export default function JobDetailPage() {
             </p>
             {!isClosed ? <span className="pill-live shrink-0">Live</span> : <span className="shrink-0 rounded-full bg-white/70 px-2.5 py-1 text-xs font-bold text-slate-600">{job.status === 'COMPLETED' ? 'Done' : 'Closed'}</span>}
           </div>
-          <div className="relative h-[200px] overflow-hidden rounded-2xl border border-white/60">
+          <div className={`relative overflow-hidden rounded-2xl border border-white/60 ${latestPosition ? 'h-[280px]' : 'h-[200px]'}`}>
             <HandymenMap
               center={{ lat: job.latitude, lng: job.longitude }}
               centerLabel="Job"
@@ -314,14 +314,21 @@ export default function JobDetailPage() {
                   ? handymen.filter((h) => h.approximateLocation).map((h) => ({ id: h.id, name: h.name, latitude: h.approximateLocation!.latitude, longitude: h.approximateLocation!.longitude }))
                   : []}
               animate={waitingForChoice}
+              routeFrom={latestPosition ? { lat: latestPosition.latitude, lng: latestPosition.longitude } : null}
               onSelect={waitingForChoice ? () => setShowHandymen(true) : undefined}
-              height="200px"
+              height={latestPosition ? '280px' : '200px'}
               zoom={14}
             />
             <span className="absolute bottom-2.5 left-2.5 z-[500] flex max-w-[85%] items-center gap-1.5 rounded-full border border-white/70 bg-white/85 px-3 py-1.5 text-xs font-semibold backdrop-blur">
               <Icon name="pin" className="h-4 w-4 shrink-0 text-primary-600" />
               <span className="truncate">{job.address || 'Pinned job location'}</span>
             </span>
+            {latestPosition && (
+              <span className="absolute right-2.5 top-2.5 z-[500] flex items-center gap-1.5 rounded-full border border-white/70 bg-[#121c2a]/90 px-3 py-1.5 text-xs font-bold text-primary-300 backdrop-blur">
+                <i className="h-2 w-2 animate-pulse rounded-full bg-primary-400" />
+                {formatLiveDistance(distanceKm({ lat: latestPosition.latitude, lng: latestPosition.longitude }, { lat: job.latitude, lng: job.longitude }))}
+              </span>
+            )}
           </div>
           {job.status === 'ACCEPTED' && (
             <p className="text-xs text-slate-600">

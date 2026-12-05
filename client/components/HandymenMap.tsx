@@ -24,6 +24,8 @@ interface HandymenMapProps {
   zoom?: number;
   /** Tap the map to move the center pin (e.g. the job location). */
   onMapClick?: (location: { lat: number; lng: number }) => void;
+  /** Draw a dashed line from this point (e.g. a handyman on the way) to the center (the job). */
+  routeFrom?: { lat: number; lng: number } | null;
 }
 
 // How far (km) an icon may wander from its approximate position.
@@ -83,6 +85,7 @@ export default function HandymenMap({
   height = '320px',
   zoom = 14,
   onMapClick,
+  routeFrom = null,
 }: HandymenMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const leafletRef = useRef<typeof Leaflet | null>(null);
@@ -91,6 +94,7 @@ export default function HandymenMap({
   const markersRef = useRef(new Map<string, { marker: Leaflet.Marker; base: Leaflet.LatLngLiteral }>());
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
+  const routeRef = useRef<Leaflet.Polyline | null>(null);
   const onMapClickRef = useRef(onMapClick);
   onMapClickRef.current = onMapClick;
 
@@ -160,6 +164,8 @@ export default function HandymenMap({
       const selected = handyman.id === selectedId;
       const existing = markers.get(handyman.id);
       if (existing) {
+        // A handyman who really moved (for example while travelling) glides to the new position.
+        if (existing.base.lat !== base.lat || existing.base.lng !== base.lng) existing.marker.setLatLng(base);
         existing.base = base;
         existing.marker.setIcon(handymanIcon(L, selected));
         existing.marker.setZIndexOffset(selected ? 500 : 0);
@@ -178,6 +184,28 @@ export default function HandymenMap({
   }
 
   useEffect(syncMarkers, [handymen, selectedId]);
+
+  // Route line from the travelling handyman to the job, kept in view as they move.
+  useEffect(() => {
+    const L = leafletRef.current;
+    const map = mapRef.current;
+    if (!L || !map) return;
+    if (!routeFrom) {
+      routeRef.current?.remove();
+      routeRef.current = null;
+      return;
+    }
+    const points: Leaflet.LatLngTuple[] = [[routeFrom.lat, routeFrom.lng], [center.lat, center.lng]];
+    if (!routeRef.current) {
+      routeRef.current = L.polyline(points, { color: '#fbbf24', weight: 4, opacity: 0.95, dashArray: '2 10', lineCap: 'round' }).addTo(map);
+    } else {
+      routeRef.current.setLatLngs(points);
+    }
+    const bounds = L.latLngBounds(points);
+    if (!map.getBounds().pad(-0.12).contains(bounds)) {
+      map.fitBounds(bounds, { padding: [48, 48], maxZoom: 16, animate: false });
+    }
+  }, [routeFrom?.lat, routeFrom?.lng, center.lat, center.lng, handymen.length]);
 
   // Wander: every few seconds each icon glides to a nearby point.
   useEffect(() => {
