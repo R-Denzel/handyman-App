@@ -267,6 +267,8 @@ export default function JobDetailPage() {
   const tripSharingActive = Boolean(job.tripSharingExpiresAt && new Date(job.tripSharingExpiresAt).getTime() > Date.now());
 
   const latestPosition = tripSharingActive && locationUpdates.length > 0 ? locationUpdates[locationUpdates.length - 1] : null;
+  // Within ~200 m as the crow flies, road routing can loop around the block, so say "nearby" instead
+  const isNearby = !!(job && latestPosition && distanceKm({ lat: latestPosition.latitude, lng: latestPosition.longitude }, { lat: job.latitude, lng: job.longitude }) < 0.2);
   const handymanName = job.handyman?.name || 'Your handyman';
   const awaitingExtension = job.status === 'IN_PROGRESS' && Boolean(job.extensionPrice) && !job.finalPrice;
   const isClosed = ['COMPLETED', 'CANCELLED', 'REJECTED'].includes(job.status);
@@ -276,7 +278,7 @@ export default function JobDetailPage() {
     job.status === 'PENDING'
       ? job.handyman ? `Waiting for ${handymanName} to accept` : 'Choose a handyman'
       : job.status === 'ACCEPTED'
-        ? tripSharingActive ? (roadRoute ? `${handymanName} arrives in about ${roadRoute.durationMin} min` : `${handymanName} is on the way`) : `${handymanName} accepted your request`
+        ? tripSharingActive ? (roadRoute ? (isNearby ? `${handymanName} is arriving now` : `${handymanName} arrives in about ${roadRoute.durationMin} min`) : `${handymanName} is on the way`) : `${handymanName} accepted your request`
         : job.status === 'IN_PROGRESS'
           ? awaitingExtension ? 'Price change needs your approval' : 'Work in progress'
           : job.status === 'COMPLETED'
@@ -345,7 +347,7 @@ export default function JobDetailPage() {
               <span className="absolute right-2.5 top-2.5 z-[500] flex items-center gap-1.5 rounded-full border border-white/70 bg-[#121c2a]/90 px-3 py-1.5 text-xs font-bold text-primary-300 backdrop-blur">
                 <i className="h-2 w-2 animate-pulse rounded-full bg-primary-400" />
                 {roadRoute
-                  ? `${roadRoute.durationMin <= 1 ? 'Arriving' : `${roadRoute.durationMin} min`} · ${roadRoute.distanceKm} km`
+                  ? `${isNearby ? 'Arriving now' : `${roadRoute.durationMin <= 1 ? 'Arriving' : `${roadRoute.durationMin} min`} · ${roadRoute.distanceKm} km`}`
                   : formatLiveDistance(distanceKm({ lat: latestPosition.latitude, lng: latestPosition.longitude }, { lat: job.latitude, lng: job.longitude }))}
               </span>
             )}
@@ -354,7 +356,9 @@ export default function JobDetailPage() {
             <p className="text-xs text-slate-600">
               {tripSharingActive
                 ? roadRoute
-                  ? `Estimated arrival ${new Date(Date.now() + roadRoute.durationMin * 60000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} by road (${roadRoute.durationMin} min, ${roadRoute.distanceKm} km). Based on typical driving speeds, not live traffic. Sharing ends when they arrive and start the job.`
+                  ? isNearby
+                    ? `${handymanName} is very close. Sharing ends when they arrive and start the job.`
+                    : `Estimated arrival ${new Date(Date.now() + roadRoute.durationMin * 60000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} by road (${roadRoute.durationMin} min, ${roadRoute.distanceKm} km). Based on typical driving speeds, not live traffic. Sharing ends when they arrive and start the job.`
                   : `${handymanName} is sharing their trip. Sharing ends when they arrive and start the job.`
                 : `${handymanName} isn't sharing their location. They can choose to share it while travelling to you.`}
             </p>
