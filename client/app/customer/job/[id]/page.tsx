@@ -76,6 +76,7 @@ export default function JobDetailPage() {
   const [reviewTags, setReviewTags] = useState<string[]>([]);
   const [showChat, setShowChat] = useState(false);
   const [showReview, setShowReview] = useState(false);
+  const [roadRoute, setRoadRoute] = useState<{ distanceKm: number; durationMin: number; path: Array<[number, number]>; updatedAt: string } | null>(null);
   const [locationUpdates, setLocationUpdates] = useState<Array<{ latitude: number; longitude: number; timestamp: string }>>([]);
 
   const jobId = params.id as string;
@@ -169,6 +170,22 @@ export default function JobDetailPage() {
     }
   };
 
+  // Road route and arrival time from OSRM (via our server), refreshed as the handyman moves.
+  const sharingNow = Boolean(job && job.status === 'ACCEPTED' && job.tripSharingExpiresAt && new Date(job.tripSharingExpiresAt).getTime() > Date.now());
+  const lastFix = locationUpdates.length > 0 ? locationUpdates[locationUpdates.length - 1] : null;
+  const lastFixKey = lastFix ? `${lastFix.latitude.toFixed(4)},${lastFix.longitude.toFixed(4)}` : '';
+  useEffect(() => {
+    if (!sharingNow || !lastFixKey) {
+      setRoadRoute(null);
+      return;
+    }
+    let cancelled = false;
+    api.get(`/location/job/${jobId}/route`)
+      .then((response) => { if (!cancelled) setRoadRoute(response.data); })
+      .catch(() => { if (!cancelled) setRoadRoute(null); }); // falls back to the straight line
+    return () => { cancelled = true; };
+  }, [sharingNow, lastFixKey, jobId]);
+
   const selectHandyman = async (handymanId: string) => {
     setSelectedHandyman(handymanId);
     setActionLoading(true);
@@ -259,7 +276,7 @@ export default function JobDetailPage() {
     job.status === 'PENDING'
       ? job.handyman ? `Waiting for ${handymanName} to accept` : 'Choose a handyman'
       : job.status === 'ACCEPTED'
-        ? tripSharingActive ? `${handymanName} is on the way` : `${handymanName} accepted your request`
+        ? tripSharingActive ? (roadRoute ? `${handymanName} arrives in about ${roadRoute.durationMin} min` : `${handymanName} is on the way`) : `${handymanName} accepted your request`
         : job.status === 'IN_PROGRESS'
           ? awaitingExtension ? 'Price change needs your approval' : 'Work in progress'
           : job.status === 'COMPLETED'
@@ -315,6 +332,7 @@ export default function JobDetailPage() {
                   : []}
               animate={waitingForChoice}
               routeFrom={latestPosition ? { lat: latestPosition.latitude, lng: latestPosition.longitude } : null}
+              routePath={latestPosition && roadRoute ? roadRoute.path : null}
               onSelect={waitingForChoice ? () => setShowHandymen(true) : undefined}
               height={latestPosition ? '280px' : '200px'}
               zoom={14}
@@ -326,14 +344,18 @@ export default function JobDetailPage() {
             {latestPosition && (
               <span className="absolute right-2.5 top-2.5 z-[500] flex items-center gap-1.5 rounded-full border border-white/70 bg-[#121c2a]/90 px-3 py-1.5 text-xs font-bold text-primary-300 backdrop-blur">
                 <i className="h-2 w-2 animate-pulse rounded-full bg-primary-400" />
-                {formatLiveDistance(distanceKm({ lat: latestPosition.latitude, lng: latestPosition.longitude }, { lat: job.latitude, lng: job.longitude }))}
+                {roadRoute
+                  ? `${roadRoute.durationMin <= 1 ? 'Arriving' : `${roadRoute.durationMin} min`} · ${roadRoute.distanceKm} km`
+                  : formatLiveDistance(distanceKm({ lat: latestPosition.latitude, lng: latestPosition.longitude }, { lat: job.latitude, lng: job.longitude }))}
               </span>
             )}
           </div>
           {job.status === 'ACCEPTED' && (
             <p className="text-xs text-slate-600">
               {tripSharingActive
-                ? `${handymanName} is sharing their trip. Sharing ends when they arrive and start the job.`
+                ? roadRoute
+                  ? `Estimated arrival ${new Date(Date.now() + roadRoute.durationMin * 60000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} by road (${roadRoute.durationMin} min, ${roadRoute.distanceKm} km). Based on typical driving speeds, not live traffic. Sharing ends when they arrive and start the job.`
+                  : `${handymanName} is sharing their trip. Sharing ends when they arrive and start the job.`
                 : `${handymanName} isn't sharing their location. They can choose to share it while travelling to you.`}
             </p>
           )}

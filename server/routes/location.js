@@ -148,4 +148,57 @@ router.get('/job/:jobId', authenticate, async (req, res) => {
   }
 });
 
+// --- Road route and arrival time -------------------------------------------
+// The server asks an OSRM routing service for the road route from the handyman's
+// latest shared position to the job, so customers' browsers never talk to it.
+// Only the two points are sent. The public demo server is fine for trying things
+// out; set OSRM_URL to your own OSRM instance before real use.
+const OSRM_URL = (process.env.OSRM_URL || 'https://router.project-osrm.org').replace(/\/$/, '');
+const routeCache = new Map(); // jobId -> { at, from, result }
+const ROUTE_CACHE_MS = 15000;
+
+router.get('/job/:jobId/route', authenticate, async (req, res) => {
+  try {
+    const job = await prisma.job.findUnique({ where: { id: req.params.jobId } });
+    if (!job) return res.status(404).json({ error: 'Job not found' });
+    if (job.customerId !== req.user.id && job.handymanId !== req.user.id) {
+      return res.status(403).json({ error: 'Access denied' });
+    }
+    // Same consent rule as the live position: only while trip sharing is on.
+    if (!isSharingActive(job)) return res.status(409).json({ error: 'Trip sharing is off for this job' });
+
+    const last = await prisma.locationUpdate.findFirst({
+      where: { jobId: job.id, timestamp: { gte: job.tripSharingStartedAt ?? new Date(0) } },
+      orderBy: { timestamp: 'desc' },
+    });
+    if (!last) return res.status(404).json({ error: 'No position shared yet' });
+
+    const cached = routeCache.get(job.id);
+    if (cached && Date.now() - cached.at < ROUTE_CACHE_MS) return res.json(cached.result);
+
+    const url = `${OSRM_URL}/route/v1/driving/${last.longitude},${last.latitude};${job.longitude},${job.latitude}?overview=full&geometries=geojson&steps=false`;
+    const response = await fetch(url, { signal: AbortSignal.timeout(6000), headers: { 'User-Agent': 'HandyMan-pilot/1.0' } });
+    if (!response.ok) throw new Error(`OSRM ${response.status}`);
+    const data = await response.json();
+    const route = data.routes?.[0];
+    if (data.code !== 'Ok' || !route) throw new Error(`OSRM ${data.code || 'no route'}`);
+
+    const result = {
+      distanceKm: Math.round((route.distance / 1000) * 10) / 10,
+      durationMin: Math.max(1, Math.round(route.duration / 60)),
+      // [lat, lng] pairs, thinned to keep the response small.
+      path: route.geometry.coordinates
+        .filter((_, index, all) => index % Math.ceil(all.length / 300) === 0 || index === all.length - 1)
+        .map(([lng, lat]) => [lat, lng]),
+      from: { latitude: last.latitude, longitude: last.longitude },
+      updatedAt: new Date().toISOString(),
+    };
+    routeCache.set(job.id, { at: Date.now(), result });
+    res.json(result);
+  } catch (error) {
+    console.error('Route error:', error.message);
+    res.status(502).json({ error: 'Route is not available right now' });
+  }
+});
+
 export default router;

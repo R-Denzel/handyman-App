@@ -26,6 +26,8 @@ interface HandymenMapProps {
   onMapClick?: (location: { lat: number; lng: number }) => void;
   /** Draw a dashed line from this point (e.g. a handyman on the way) to the center (the job). */
   routeFrom?: { lat: number; lng: number } | null;
+  /** Road route as [lat, lng] pairs. When given, it is drawn instead of the straight line. */
+  routePath?: Array<[number, number]> | null;
 }
 
 // How far (km) an icon may wander from its approximate position.
@@ -86,6 +88,7 @@ export default function HandymenMap({
   zoom = 14,
   onMapClick,
   routeFrom = null,
+  routePath = null,
 }: HandymenMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const leafletRef = useRef<typeof Leaflet | null>(null);
@@ -190,6 +193,8 @@ export default function HandymenMap({
   // Reads refs so it also works right after the map has been created.
   const routeFromRef = useRef(routeFrom);
   routeFromRef.current = routeFrom;
+  const routePathRef = useRef(routePath);
+  routePathRef.current = routePath;
   const centerRef = useRef(center);
   centerRef.current = center;
 
@@ -204,19 +209,22 @@ export default function HandymenMap({
       routeRef.current = null;
       return;
     }
-    const points: Leaflet.LatLngTuple[] = [[from.lat, from.lng], [to.lat, to.lng]];
-    if (!routeRef.current) {
-      routeRef.current = L.polyline(points, { color: '#fbbf24', weight: 4, opacity: 0.95, dashArray: '2 10', lineCap: 'round' }).addTo(map);
-    } else {
-      routeRef.current.setLatLngs(points);
-    }
+    const road = routePathRef.current && routePathRef.current.length > 1 ? routePathRef.current : null;
+    // Road route: solid line from the handyman's real position along the roads to the job.
+    const points: Leaflet.LatLngTuple[] = road
+      ? [[from.lat, from.lng], ...road, [to.lat, to.lng]]
+      : [[from.lat, from.lng], [to.lat, to.lng]];
+    routeRef.current?.remove();
+    routeRef.current = L.polyline(points, road
+      ? { color: '#fbbf24', weight: 5, opacity: 0.95, lineCap: 'round', lineJoin: 'round' }
+      : { color: '#fbbf24', weight: 4, opacity: 0.95, dashArray: '2 10', lineCap: 'round' }).addTo(map);
     const bounds = L.latLngBounds(points);
     if (!map.getBounds().pad(-0.12).contains(bounds)) {
       map.fitBounds(bounds, { padding: [48, 48], maxZoom: 16, animate: false });
     }
   }
 
-  useEffect(syncRoute, [routeFrom?.lat, routeFrom?.lng, center.lat, center.lng]);
+  useEffect(syncRoute, [routeFrom?.lat, routeFrom?.lng, center.lat, center.lng, routePath]);
 
   // Wander: every few seconds each icon glides to a nearby point.
   useEffect(() => {
