@@ -14,7 +14,7 @@ import { CATEGORIES, categoryLabel, categoryIcon, isActiveStatus, shortJobId, st
 
 const HandymenMap = dynamic(() => import('@/components/HandymenMap'), {
   ssr: false,
-  loading: () => <div className="h-[260px] animate-pulse rounded-2xl bg-white/50" />,
+  loading: () => <div className="h-[300px] animate-pulse rounded-2xl bg-white/10" />,
 });
 
 interface NearbyHandyman {
@@ -53,6 +53,8 @@ export default function CustomerDashboard() {
   const [locationNote, setLocationNote] = useState('Finding your location…');
   const [nearby, setNearby] = useState<NearbyHandyman[]>([]);
   const [selectedHandyman, setSelectedHandyman] = useState<string | null>(null);
+  // Map: icons stay put. Live: icons drift around their approximate areas. List: cards.
+  const [mapView, setMapView] = useState<'map' | 'live' | 'list'>('live');
 
   // Where the customer is: the device location, or their saved location.
   useEffect(() => {
@@ -212,49 +214,87 @@ export default function CustomerDashboard() {
         </div>
       </section>
 
-      <section className="glass-card mt-7 overflow-hidden p-4">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-bold">Handymen around you</h2>
-            <p className="mt-0.5 text-sm text-slate-600">
-              {locationNote || (nearby.length === 0
-                ? 'No available handymen within 10 km right now.'
-                : `${nearby.length} available within 10 km`)}
-            </p>
+      <section className="mt-7 overflow-hidden rounded-3xl bg-gradient-to-br from-[#121c2a] via-[#17302f] to-[#2b4d43] p-4 text-white shadow-[0_16px_40px_rgba(18,28,42,.28)]">
+        <div className="flex items-center justify-between gap-3">
+          <div role="tablist" aria-label="Map view" className="flex rounded-full border border-white/15 bg-white/10 p-1 backdrop-blur">
+            {([['map', 'Map'], ['live', 'Live'], ['list', 'List']] as const).map(([value, label]) => (
+              <button
+                key={value}
+                role="tab"
+                aria-selected={mapView === value}
+                onClick={() => setMapView(value)}
+                className={`rounded-full px-4 py-1.5 text-sm font-bold transition ${mapView === value ? 'bg-primary-400 text-[#261a00] shadow-amber' : 'text-white/80 hover:text-white'}`}
+              >
+                {value === 'live' && <i className="mr-1.5 inline-block h-2 w-2 animate-pulse rounded-full bg-current align-middle" />}
+                {label}
+              </button>
+            ))}
           </div>
-          <span className="pill-live"><i className="h-2 w-2 animate-pulse rounded-full bg-mint-600" />Live</span>
+          <span className="rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white/80">Radius 10 km</span>
         </div>
-        {myLocation ? (
-          <div className="relative mt-3 overflow-hidden rounded-2xl border border-white/60">
+
+        <h2 className="mt-4 text-lg font-bold">Handymen around you</h2>
+        <p className="mt-0.5 text-sm text-white/70">
+          {locationNote || (nearby.length === 0
+            ? 'No available handymen within 10 km right now.'
+            : `${nearby.length} available within 10 km`)}
+        </p>
+
+        {mapView === 'list' ? (
+          <ul className="mt-3 max-h-[300px] space-y-2 overflow-y-auto pr-1">
+            {nearby.length === 0 && <li className="rounded-2xl bg-white/10 p-4 text-sm text-white/70">Nobody is available nearby yet. Check again soon.</li>}
+            {nearby.map((handyman) => (
+              <li key={handyman.id} className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/10 p-3 backdrop-blur">
+                <Avatar name={handyman.name} size="sm" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-bold">{handyman.name}</p>
+                  <p className="flex items-center gap-1 text-xs text-white/70">
+                    <Icon name="star" filled className="h-3.5 w-3.5 text-primary-400" />
+                    {handyman.rating ? handyman.rating.toFixed(1) : 'New'} · {formatApproxDistance(handyman.distance)}
+                  </p>
+                  <p className="truncate text-xs text-white/60">{handyman.serviceCategories.map(categoryLabel).join(', ')}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : myLocation ? (
+          <div className="relative mt-3 overflow-hidden rounded-2xl border border-white/10">
             <HandymenMap
               center={myLocation}
               handymen={mapHandymen}
-              animate
+              animate={mapView === 'live'}
               selectedId={selectedHandyman}
               onSelect={setSelectedHandyman}
-              height="260px"
+              height="300px"
             />
             {selected && (
-              <div className="absolute inset-x-3 bottom-3 z-[500] flex items-center gap-3 rounded-2xl border border-white/70 bg-white/90 p-3 shadow-lg backdrop-blur">
+              <div className="absolute inset-x-3 bottom-3 z-[500] flex items-center gap-3 rounded-2xl border border-white/20 bg-[#121c2a]/90 p-3 text-white shadow-lg backdrop-blur">
                 <Avatar name={selected.name} size="sm" />
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-bold">{selected.name}</p>
-                  <p className="flex items-center gap-1 text-xs text-slate-600">
+                  <p className="flex items-center gap-1 text-xs text-white/70">
                     <Icon name="star" filled className="h-3.5 w-3.5 text-primary-400" />
                     {selected.rating ? selected.rating.toFixed(1) : 'New'} · {formatApproxDistance(selected.distance)}
                   </p>
-                  <p className="truncate text-xs text-slate-500">{selected.serviceCategories.map(categoryLabel).join(', ')}</p>
+                  <p className="truncate text-xs text-white/60">{selected.serviceCategories.map(categoryLabel).join(', ')}</p>
                 </div>
-                <button onClick={() => setSelectedHandyman(null)} aria-label="Close" className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-slate-500 hover:bg-slate-100"><Icon name="close" className="h-4 w-4" /></button>
+                <button onClick={() => setSelectedHandyman(null)} aria-label="Close" className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-white/70 hover:bg-white/10"><Icon name="close" className="h-4 w-4" /></button>
               </div>
             )}
           </div>
         ) : (
-          <div className="mt-3 grid h-[180px] place-items-center rounded-2xl bg-white/40 px-5 text-center text-sm text-slate-600">
+          <div className="mt-3 grid h-[180px] place-items-center rounded-2xl bg-white/10 px-5 text-center text-sm text-white/70">
             {locationNote}
           </div>
         )}
-        <p className="mt-2 text-xs text-slate-500">Icons show approximate areas, not exact locations.</p>
+
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-white/80">
+          <span className="font-semibold text-white/60">Key:</span>
+          <span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-primary-400" />Available now</span>
+          <span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-mint-200" />Selected</span>
+          <span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-[#121c2a] ring-1 ring-white/70" />You</span>
+        </div>
+        <p className="mt-2 text-xs text-white/50">Icons show approximate areas, not exact locations.</p>
       </section>
 
       <Link href="/customer/create-job" className="btn-primary mt-6 w-full">

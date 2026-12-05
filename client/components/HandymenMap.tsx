@@ -29,16 +29,38 @@ interface HandymenMapProps {
 // How far (km) an icon may wander from its approximate position.
 const WANDER_KM = 0.15;
 
-const wrenchSvg =
-  '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></svg>';
+// Teardrop pins in the style of ride-hailing maps. The tip of the pin sits on the position.
+const WRENCH_PATH = 'M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z';
+
+function pinSvg(fill: string, inner: string, w: number, h: number) {
+  return `<svg viewBox="0 0 32 42" width="${w}" height="${h}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <path d="M16 41C16 41 3 26.5 3 15.5a13 13 0 0 1 26 0C29 26.5 16 41 16 41z" fill="${fill}" stroke="#fff" stroke-width="2"/>
+    ${inner}
+  </svg>`;
+}
 
 function handymanIcon(L: typeof Leaflet, selected: boolean) {
-  const size = selected ? 40 : 32;
+  const w = selected ? 40 : 32;
+  const h = selected ? 52 : 42;
+  const fill = selected ? '#c5ebdd' : '#fbbf24';
+  const stroke = selected ? '#2b4d43' : '#261a00';
+  const inner = `<g transform="translate(8.5 8) scale(.6)" fill="none" stroke="${stroke}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="${WRENCH_PATH}"/></g>`;
   return L.divIcon({
     className: 'hm-marker',
-    html: `<div class="hm-pin${selected ? ' hm-pin-selected' : ''}" style="width:${size}px;height:${size}px">${wrenchSvg}</div>`,
-    iconSize: [size, size],
-    iconAnchor: [size / 2, size / 2],
+    html: `<div class="hm-pin${selected ? ' hm-pin-selected' : ''}">${pinSvg(fill, inner, w, h)}</div>`,
+    iconSize: [w, h],
+    iconAnchor: [w / 2, h - 2],
+    tooltipAnchor: [0, -h + 6],
+  });
+}
+
+function youIcon(L: typeof Leaflet, label: string) {
+  const inner = '<circle cx="16" cy="15.5" r="5.5" fill="#fff"/>';
+  return L.divIcon({
+    className: 'hm-marker',
+    html: `<div class="hm-you-wrap"><div class="hm-halo"></div><div class="hm-halo hm-halo-2"></div>${pinSvg('#121c2a', inner, 34, 44)}<div class="hm-you-label">${label}</div></div>`,
+    iconSize: [34, 44],
+    iconAnchor: [17, 42],
   });
 }
 
@@ -87,12 +109,7 @@ export default function HandymenMap({
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
       }).addTo(map);
       centerMarkerRef.current = L.marker([center.lat, center.lng], {
-        icon: L.divIcon({
-          className: 'hm-marker',
-          html: `<div class="hm-you"><span></span></div><div class="hm-you-label">${centerLabel}</div>`,
-          iconSize: [22, 22],
-          iconAnchor: [11, 11],
-        }),
+        icon: youIcon(L, centerLabel),
         zIndexOffset: 1000,
         keyboard: false,
       }).addTo(map);
@@ -154,7 +171,7 @@ export default function HandymenMap({
       })
         .addTo(map)
         .on('click', () => onSelectRef.current?.(handyman.id));
-      marker.bindTooltip(handyman.name, { direction: 'top', offset: [0, -16] });
+      marker.bindTooltip(handyman.name, { direction: 'top', offset: [0, 0] });
       markers.set(handyman.id, { marker, base });
     });
   }
@@ -173,5 +190,5 @@ export default function HandymenMap({
     return () => clearInterval(timer);
   }, [animate]);
 
-  return <div ref={containerRef} style={{ height, width: '100%' }} className="hm-map z-0 rounded-xl" />;
+  return <div ref={containerRef} style={{ height, width: '100%' }} className="hm-map hm-night z-0 rounded-xl" />;
 }
