@@ -1,0 +1,105 @@
+# HandyMan on iOS and Android
+
+The phone apps are built with [Capacitor](https://capacitorjs.com). They package the
+same Next.js client as the website, exported as static files, inside a native iOS and
+Android shell. The apps talk to the same Express API as the website, so the backend
+must be hosted somewhere reachable over **https** before a phone can use the app.
+
+```
+client/
+  capacitor.config.ts     app id, name, splash/status bar settings
+  android/                Android Studio project (commit it)
+  ios/                    Xcode project, Swift Package Manager (commit it)
+  assets/                 source images for the app icon and splash screen
+  scripts/build-mobile.mjs  static export for the apps -> client/out
+```
+
+## What you need
+
+| | Android | iOS |
+|---|---|---|
+| Computer | Windows, Mac or Linux | **Mac only** (Xcode) |
+| Tools | Node 24+, [Android Studio](https://developer.android.com/studio) (includes JDK and SDK) | Node 24+, a current Xcode |
+| To publish | Google Play Console account (one-off US$25) | Apple Developer Program (US$99/year) |
+
+No Mac? iOS builds can be done on a cloud Mac service (for example Codemagic, Ionic
+Appflow or GitHub Actions macOS runners). The Android app can be built on Windows.
+
+## Build and run
+
+From `client/`:
+
+```bash
+npm install
+
+# 1. Point the app at the hosted backend (no trailing /api needed) and sync it in.
+#    Windows PowerShell:  $env:NEXT_PUBLIC_API_URL="https://api.example.com"; npm run cap:sync
+NEXT_PUBLIC_API_URL=https://api.example.com npm run cap:sync
+
+# 2. Open the native project, then press Run in Android Studio / Xcode.
+npx cap open android
+npx cap open ios        # Mac only
+```
+
+Optional variables at build time, same as the website:
+
+- `NEXT_PUBLIC_SOCKET_URL`: a Socket.IO server for instant updates. Without it the app
+  polls the API every 5 seconds (as on Vercel).
+- `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`: restrict the key to the app's bundle id / package name.
+
+Re-run `npm run cap:sync` after every change to the client code.
+
+### Testing against a server on your own computer
+
+The Android emulator reaches your computer at `http://10.0.2.2:5000`; a real phone
+needs your computer's LAN address. Phones block plain `http` by default, so for quick
+local testing either use an https tunnel (for example `ngrok http 5000`) or test in the
+browser instead.
+
+## Backend settings for the apps
+
+- The server always accepts requests from the apps' origins (`capacitor://localhost`
+  on iOS, `https://localhost` on Android). `CORS_ORIGIN` can now hold several
+  comma-separated web origins.
+- Vercel hosting works: the app uses polling there, as the website does.
+
+## Icons and splash screen
+
+Generated from `client/assets/` (made from the existing logo in `client/public/`):
+
+- `icon-only.png` (1024×1024), `icon-foreground.png` + `icon-background.png` (Android adaptive icon)
+- `splash.png`, `splash-dark.png` (2732×2732)
+
+To change them, replace those files and run `npm run mobile:assets` (downloads `@capacitor/assets` on first use), then commit the
+updated `android/` and `ios/` folders. The current icon was upscaled from a 512 px
+logo; a 1024 px original would look sharper on the App Store.
+
+## Job page URLs
+
+Static export cannot serve `/customer/job/<id>` for ids it does not know at build time,
+so job pages now use `/customer/job?id=<id>` and `/handyman/job?id=<id>` on the web too.
+
+## Before publishing: still to decide or supply
+
+1. **Bundle id / package name.** Placeholder is `com.denzel.handyman` in
+   `client/capacitor.config.ts`, `android/app/build.gradle` (`applicationId`,
+   `namespace`) and the Xcode project (`PRODUCT_BUNDLE_IDENTIFIER`). It cannot change
+   after the first store upload.
+2. **Hosted https backend URL** for `NEXT_PUBLIC_API_URL`.
+3. **Apple Developer Program** membership (for TestFlight / App Store) and a Mac or cloud Mac.
+   Set the signing team in Xcode under Signing & Capabilities.
+4. **Google Play Console** account and an upload keystore (Android Studio:
+   Build > Generate Signed App Bundle). Keep the keystore and passwords safe and out of git.
+5. **Final 1024 px icon** (optional, see above).
+6. **Store listing:** privacy policy URL (required, the app uses location and microphone),
+   screenshots, description, support email.
+7. **Maps key** (optional) restricted to the app ids.
+
+## Permissions the apps ask for
+
+- Location while the app is open: finding nearby handymen and live tracking that the
+  user turns on for a job. No background location.
+- Microphone: voice notes when describing a job.
+
+Wording is in `ios/App/App/Info.plist`; Android permissions are in
+`android/app/src/main/AndroidManifest.xml`.

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { useRouter, useParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import api from '@/lib/api';
 import { useAuthStore } from '@/lib/store';
 import { getSocket } from '@/lib/socket';
@@ -47,9 +47,9 @@ interface Job {
   tripSharingExpiresAt?: string | null;
 }
 
-export default function HandymanJobDetailPage() {
+export default function HandymanJobDetail() {
   const router = useRouter();
-  const params = useParams();
+  const searchParams = useSearchParams();
   const { user, authReady } = useAuthStore();
   const [job, setJob] = useState<Job | null>(null);
   const [loading, setLoading] = useState(true);
@@ -64,7 +64,7 @@ export default function HandymanJobDetailPage() {
   const [custRating, setCustRating] = useState(0);
   const [custReview, setCustReview] = useState('');
 
-  const jobId = params.id as string;
+  const jobId = searchParams.get('id') ?? '';
 
   useEffect(() => {
     if (!authReady) return;

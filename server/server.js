@@ -13,6 +13,13 @@ import locationRoutes from './routes/location.js';
 import prisma from './config/database.js';
 
 const app = express();
+// Allowed browser origins: CORS_ORIGIN (comma-separated) plus the iOS and Android
+// apps, whose web views send Origin capacitor://localhost (iOS) or https://localhost (Android).
+const allowedOrigins = [
+  ...(process.env.CORS_ORIGIN || 'http://localhost:3000').split(',').map((o) => o.trim()).filter(Boolean),
+  'capacitor://localhost',
+  'https://localhost',
+];
 // On Vercel the API runs as a serverless function: no long-lived process, so
 // no WebSocket server. The client polls instead (see client/lib/socket.ts).
 const onVercel = Boolean(process.env.VERCEL);
@@ -21,7 +28,7 @@ const io = onVercel
   ? null
   : new Server(httpServer, {
       cors: {
-        origin: process.env.CORS_ORIGIN || 'http://localhost:3000',
+        origin: allowedOrigins,
         methods: ['GET', 'POST'],
       },
     });
@@ -31,7 +38,7 @@ if (onVercel) app.set('trust proxy', 1);
 
 // Middleware
 app.use(cors({
-  origin: process.env.CORS_ORIGIN || 'http://localhost:3000',
+  origin: allowedOrigins,
   credentials: true,
 }));
 app.use(express.json());

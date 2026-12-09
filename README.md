@@ -219,6 +219,10 @@ Before deploying to production:
 7. Implement rate limiting for API endpoints
 8. Add input validation and sanitization
 
+## iOS and Android apps
+
+The client also ships as native iOS and Android apps (Capacitor). See [MOBILE.md](MOBILE.md).
+
 ## Deploying on Vercel
 
 `vercel.json` at the repo root deploys the app as one Vercel project with two services on one domain: `client` (Next.js) serves everything, and `server` (Express) serves `/api/*`. Because they share a domain, the browser calls `/api` directly and no CORS or API URL setting is needed.

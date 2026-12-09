@@ -122,7 +122,7 @@ export default function HandymanDashboard() {
     try {
       await api.post(`/jobs/${jobId}/${decision}`);
       if (decision === 'accept') {
-        router.push(`/handyman/job/${jobId}`);
+        router.push(`/handyman/job?id=${jobId}`);
         return;
       }
       const response = await api.get('/jobs');
@@ -219,7 +219,7 @@ export default function HandymanDashboard() {
                   </div>
                 </div>
                 <div className="mt-4 grid grid-cols-[auto_1fr_1fr] gap-2">
-                  <Link href={`/handyman/job/${job.id}`} aria-label="View details" className="glass-circle"><Icon name="info" /></Link>
+                  <Link href={`/handyman/job?id=${job.id}`} aria-label="View details" className="glass-circle"><Icon name="info" /></Link>
                   <button onClick={() => respondToRequest(job.id, 'reject')} disabled={respondingTo === job.id} className="btn-secondary py-2.5">Decline</button>
                   <button onClick={() => respondToRequest(job.id, 'accept')} disabled={respondingTo === job.id} className="btn-primary py-2.5">
                     {respondingTo === job.id ? 'Saving…' : 'Accept'}
@@ -253,7 +253,7 @@ export default function HandymanDashboard() {
           </div>
           <div className="mt-3 space-y-3">
             {activeWork.slice(0, 2).map((job) => (
-              <Link key={job.id} href={`/handyman/job/${job.id}`} className="glass-card flex items-center gap-3 p-4 transition hover:bg-white/60">
+              <Link key={job.id} href={`/handyman/job?id=${job.id}`} className="glass-card flex items-center gap-3 p-4 transition hover:bg-white/60">
                 <Avatar name={job.customer.name} size="sm" />
                 <div className="min-w-0 flex-1">
                   <p className="flex items-center gap-1.5 text-xs font-semibold text-mint-700"><i className="h-2 w-2 rounded-full bg-mint-600" />{statusLabel(job.status)}</p>
@@ -282,7 +282,7 @@ export default function HandymanDashboard() {
             </div>
           ) : (
             visibleAvailableJobs.map((job) => (
-              <Link key={job.id} href={`/handyman/job/${job.id}`} className="glass-card block p-4 transition hover:bg-white/60">
+              <Link key={job.id} href={`/handyman/job?id=${job.id}`} className="glass-card block p-4 transition hover:bg-white/60">
                 <div className="flex items-start gap-3">
                   <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-white/80"><Icon name={categoryIcon(job.category)} /></span>
                   <div className="min-w-0 flex-1">

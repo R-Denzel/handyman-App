@@ -6,9 +6,19 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "build:mobile": "node scripts/build-mobile.mjs",
+    "cap:sync": "npm run build:mobile && cap sync",
+    "cap:android": "npm run cap:sync && cap open android",
+    "cap:ios": "npm run cap:sync && cap open ios",
+    "mobile:assets": "npx @capacitor/assets@4 generate --iconBackgroundColor '#fafcfc' --iconBackgroundColorDark '#fafcfc' --splashBackgroundColor '#f5fafa' --splashBackgroundColorDark '#1b1c1c'"
   },
   "dependencies": {
+    "@capacitor/android": "^9.1.1",
+    "@capacitor/core": "^9.1.1",
+    "@capacitor/ios": "^9.1.1",
+    "@capacitor/splash-screen": "^9.0.2",
+    "@capacitor/status-bar": "^9.0.2",
     "@fontsource-variable/plus-jakarta-sans": "^5.3.0",
     "@googlemaps/js-api-loader": "^1.16.6",
     "@prisma/client": "^5.7.1",
@@ -21,6 +31,7 @@
     "zustand": "^4.4.7"
   },
   "devDependencies": {
+    "@capacitor/cli": "^9.1.1",
     "@types/google.maps": "^3.67.0",
     "@types/leaflet": "^1.9.23",
     "@types/node": "^20.10.5",
