@@ -247,7 +247,7 @@ export default function CreateJobPage() {
       });
 
       // Open the job with the "available handymen" popup showing.
-      router.push(`/customer/job/${response.data.id}?find=1`);
+      router.push(`/customer/job?id=${response.data.id}&find=1`);
     } catch (err: any) {
       setError(err.response?.data?.error || 'Failed to create job');
     } finally {

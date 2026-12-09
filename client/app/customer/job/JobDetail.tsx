@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter, useParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import api from '@/lib/api';
 import { useAuthStore } from '@/lib/store';
 import { getSocket } from '@/lib/socket';
@@ -60,9 +60,9 @@ interface Handyman {
   approximateLocation?: { latitude: number; longitude: number };
 }
 
-export default function JobDetailPage() {
+export default function JobDetail() {
   const router = useRouter();
-  const params = useParams();
+  const searchParams = useSearchParams();
   const { user, authReady } = useAuthStore();
   const [job, setJob] = useState<Job | null>(null);
   const [handymen, setHandymen] = useState<Handyman[]>([]);
@@ -80,7 +80,7 @@ export default function JobDetailPage() {
   const [roadRoute, setRoadRoute] = useState<{ distanceKm: number; durationMin: number; path: Array<[number, number]>; updatedAt: string } | null>(null);
   const [locationUpdates, setLocationUpdates] = useState<Array<{ latitude: number; longitude: number; timestamp: string }>>([]);
 
-  const jobId = params.id as string;
+  const jobId = searchParams.get('id') ?? '';
 
   useEffect(() => {
     if (!authReady) return;
@@ -126,7 +126,7 @@ export default function JobDetailPage() {
       // Straight after submitting, pop up the available handymen.
       const params = new URLSearchParams(window.location.search);
       if (params.get('find') === '1') {
-        window.history.replaceState(null, '', window.location.pathname);
+        window.history.replaceState(null, '', `${window.location.pathname}?id=${encodeURIComponent(jobId)}`);
         if (response.data.status === 'PENDING' && !response.data.handyman) void fetchHandymen();
       }
     } catch (error) {
