@@ -70,7 +70,7 @@ Generated from `client/assets/` (made from the existing logo in `client/public/`
 - `icon-only.png` (1024×1024), `icon-foreground.png` + `icon-background.png` (Android adaptive icon)
 - `splash.png`, `splash-dark.png` (2732×2732)
 
-To change them, replace those files and run `npm run mobile:assets`, then commit the
+To change them, replace those files and run `npm run mobile:assets` (downloads `@capacitor/assets` on first use), then commit the
 updated `android/` and `ios/` folders. The current icon was upscaled from a 512 px
 logo; a 1024 px original would look sharper on the App Store.
 

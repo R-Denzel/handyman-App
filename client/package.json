@@ -11,7 +11,7 @@
     "cap:sync": "npm run build:mobile && cap sync",
     "cap:android": "npm run cap:sync && cap open android",
     "cap:ios": "npm run cap:sync && cap open ios",
-    "mobile:assets": "capacitor-assets generate --iconBackgroundColor '#fafcfc' --iconBackgroundColorDark '#fafcfc' --splashBackgroundColor '#f5fafa' --splashBackgroundColorDark '#1b1c1c'"
+    "mobile:assets": "npx @capacitor/assets@4 generate --iconBackgroundColor '#fafcfc' --iconBackgroundColorDark '#fafcfc' --splashBackgroundColor '#f5fafa' --splashBackgroundColorDark '#1b1c1c'"
   },
   "dependencies": {
     "@capacitor/android": "^9.1.1",
@@ -31,7 +31,6 @@
     "zustand": "^4.4.7"
   },
   "devDependencies": {
-    "@capacitor/assets": "^4.0.0",
     "@capacitor/cli": "^9.1.1",
     "@types/google.maps": "^3.67.0",
     "@types/leaflet": "^1.9.23",
