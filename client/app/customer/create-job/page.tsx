@@ -144,7 +144,9 @@ export default function CreateJobPage() {
         }
         setLocationError('We couldn\'t detect your location. Allow location access, or enter the job coordinates below.');
         setLocating(false);
-      }
+      },
+      // Without a timeout the page waits forever when the device has no fix yet.
+      { maximumAge: 60000, timeout: 10000 }
     );
   };
 

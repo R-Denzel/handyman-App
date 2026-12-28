@@ -56,7 +56,8 @@ export default function HandymanProfilePage() {
         },
         (error) => {
           console.error('Geolocation error:', error);
-        }
+        },
+        { maximumAge: 60000, timeout: 10000 }
       );
     }
   }, [authReady, user?.id, router]);
