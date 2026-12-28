@@ -171,21 +171,7 @@ Copy the output and use it as your `JWT_SECRET`.
 
 **Note**: You'll need credits in your OpenAI account. Free tier may have limits.
 
-### 3.5 Get Google Maps API Key
-
-1. Go to https://console.cloud.google.com/
-2. Create a new project or select existing one
-3. Enable APIs:
-   - Go to "APIs & Services" > "Library"
-   - Search for "Maps JavaScript API" and enable it
-   - Search for "Geocoding API" and enable it
-4. Create API Key:
-   - Go to "APIs & Services" > "Credentials"
-   - Click "Create Credentials" > "API Key"
-   - Copy the key
-5. (Optional) Restrict the key to your domain for security
-
-### 3.6 Create Client Environment File
+### 3.5 Create Client Environment File
 
 Navigate to the client directory:
 
@@ -205,19 +191,18 @@ New-Item -Path .env.local -ItemType File
 touch .env.local
 ```
 
-### 3.7 Add Client Environment Variables
+### 3.6 Add Client Environment Variables
 
 Open `client/.env.local` and add:
 
 ```env
 NEXT_PUBLIC_API_URL=http://localhost:5000
-NEXT_PUBLIC_GOOGLE_MAPS_API_KEY=your-google-maps-api-key-here
 NEXT_PUBLIC_SOCKET_URL=http://localhost:5000
 ```
 
-Replace `your-google-maps-api-key-here` with the Google Maps API key from step 3.5.
+The map needs no API key.
 
-### 3.8 Go Back to Root
+### 3.7 Go Back to Root
 
 ```bash
 cd ..
@@ -421,14 +406,13 @@ You should see: `Ready on http://localhost:3000`
 - Check you have credits in your OpenAI account
 - The app will fallback to keyword matching if API fails, so it should still work
 
-### Google Maps Not Loading
+### Map Streets Not Loading
 
-**Error**: Maps don't appear or show errors
+**Error**: The map says "Streets couldn't load"
 
 **Solutions**:
-- Verify `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` in `client/.env.local`
-- Check API key restrictions in Google Cloud Console
-- Ensure Maps JavaScript API is enabled
+- Check your internet connection
+- Check that your network allows `https://tiles.openfreemap.org`
 
 ---
 

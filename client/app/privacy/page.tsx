@@ -70,12 +70,12 @@ export default function PrivacyPage() {
           <li>Vercel hosts the website and app server.</li>
           <li>Supabase hosts the database.</li>
           <li>Google handles “Continue with Google”, if you use it.</li>
-          <li>OpenFreeMap (delivered through Cloudflare) or OpenStreetMap supplies the map. It receives your IP address and the map area you are looking at.</li>
+          <li>OpenFreeMap (delivered through Cloudflare) supplies the map. It receives your IP address and the map area you are looking at.</li>
           <li>OSRM, a road routing service, receives the shared trip position and the job’s position to work out the arrival time. It gets no names or account details.</li>
           <li>OpenAI receives the text of your job description to suggest a service type, only if you turn on AI suggestions in Settings. It does not get your name, contact details or location unless you write them in the description.</li>
           <li>An email provider sends password reset emails.</li>
         </ul>
-        <p>If you tap “Get directions”, a separate map website or app opens with the job’s position, under its own privacy policy.</p>
+        <p>If you tap “Get directions”, Google Maps opens with the job’s position, under Google’s privacy policy.</p>
         <p>We may also share data if the law requires it, or to protect someone from harm.</p>
       </LegalSection>
 

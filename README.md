@@ -8,7 +8,7 @@ A full-stack web application connecting customers with skilled handymen in their
 - **Backend**: Node.js, Express (JavaScript/ES Modules)
 - **Database**: PostgreSQL with Prisma ORM
 - **Real-time**: Socket.IO
-- **Maps**: Google Maps API
+- **Maps**: MapLibre GL with OpenStreetMap data from OpenFreeMap (no API key)
 - **AI**: OpenAI API (GPT for categorization), Browser Web Speech API (speech-to-text)
 - **Authentication**: JWT
 
@@ -36,7 +36,7 @@ A full-stack web application connecting customers with skilled handymen in their
    - Live location tracking during job execution
 
 5. **Geolocation**
-   - Google Maps integration
+   - Light and dark street map with zoom, recentre and full screen
    - Location-based handyman discovery
    - Live tracking visualization
 
@@ -64,7 +64,6 @@ handyman/
 
 - Node.js 18+ and npm
 - PostgreSQL database
-- Google Maps API key
 - OpenAI API key
 
 ### Installation
@@ -95,7 +94,7 @@ npm run prisma:migrate
 
 4. **Configure environment variables:**
 
-Copy the examples and fill in your values: `server/.env.example` to `server/.env`, and `client/.env.example` to `client/.env.local`. The OpenAI, SMTP and Google Maps keys are optional.
+Copy the examples and fill in your values: `server/.env.example` to `server/.env`, and `client/.env.example` to `client/.env.local`. The OpenAI and SMTP keys are optional, and the map needs no key.
 
 Then seed the service categories (and, optionally, development test accounts):
 
@@ -122,7 +121,6 @@ Create `client/.env.local` file:
 
 ```env
 NEXT_PUBLIC_API_URL=http://localhost:5000
-NEXT_PUBLIC_GOOGLE_MAPS_API_KEY=your-google-maps-api-key
 NEXT_PUBLIC_SOCKET_URL=http://localhost:5000
 ```
 
