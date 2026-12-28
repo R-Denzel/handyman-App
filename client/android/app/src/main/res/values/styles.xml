@@ -13,10 +13,14 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
+        <!-- Dark status bar icons, so they show on the light app background from the first frame. -->
+        <item name="android:windowLightStatusBar">@bool/light_status_bar</item>
     </style>
 
 
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
         <item name="android:background">@drawable/splash</item>
+        <!-- Android 12+ system splash: the app's own background instead of the default grey. -->
+        <item name="windowSplashScreenBackground">@color/splash_background</item>
     </style>
 </resources>
