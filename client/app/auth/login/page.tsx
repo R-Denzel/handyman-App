@@ -6,6 +6,7 @@ import Link from 'next/link';
 import api from '@/lib/api';
 import { useAuthStore } from '@/lib/store';
 import AuthLayout, { IconField } from '@/components/ui/AuthLayout';
+import GoogleSignIn from '@/components/GoogleSignIn';
 import Icon from '@/components/ui/Icon';
 
 export default function LoginPage() {
@@ -85,6 +86,7 @@ export default function LoginPage() {
           {loading ? 'Signing in…' : 'Sign In'}
         </button>
       </form>
+      <GoogleSignIn />
     </AuthLayout>
   );
 }
