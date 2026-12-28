@@ -53,3 +53,8 @@ ALTER TABLE "reports" ADD CONSTRAINT "reports_reporterId_fkey" FOREIGN KEY ("rep
 -- AddForeignKey
 ALTER TABLE "reports" ADD CONSTRAINT "reports_reportedUserId_fkey" FOREIGN KEY ("reportedUserId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
+
+-- Closes Supabase's public data API for these tables. The app connects as the table
+-- owner, so it is not affected.
+ALTER TABLE "blocks" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "reports" ENABLE ROW LEVEL SECURITY;
