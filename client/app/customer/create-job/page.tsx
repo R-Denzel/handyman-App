@@ -323,7 +323,7 @@ export default function CreateJobPage() {
             </div>
           </div>
 
-          <p className="mt-2 text-xs text-slate-500">Voice is turned into text by your browser or phone. HandyMan gets only the text.</p>
+          {voiceAvailable && <p className="mt-2 text-xs text-slate-500">Voice is turned into text by your browser or phone. HandyMan gets only the text.</p>}
 
           <div className="mt-4 flex gap-2 overflow-x-auto pb-1">
             {QUICK_STARTS.map((item) => (
