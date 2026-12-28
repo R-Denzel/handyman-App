@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken';
 import prisma from '../config/database.js';
+import { TERMS_VERSION } from '../config/legal.js';
 
 export const authenticate = async (req, res, next) => {
   try {
@@ -30,14 +31,18 @@ export const authenticate = async (req, res, next) => {
         customerScoreCount: true,
         totalJobs: true,
         isAvailable: true,
+        termsVersion: true,
+        aiSuggestions: true,
+        deletedAt: true,
       },
     });
     
-    if (!user) {
+    if (!user || user.deletedAt) {
       return res.status(401).json({ error: 'User not found' });
     }
     
-    req.user = user;
+    const { deletedAt: _, ...activeUser } = user;
+    req.user = activeUser;
     next();
   } catch (error) {
     return res.status(401).json({ error: 'Invalid token' });
@@ -58,4 +63,10 @@ export const authorize = (...roles) => {
   };
 };
 
-
+// People must agree to the current terms before posting anything others can see.
+export const requireTerms = (req, res, next) => {
+  if (req.user?.termsVersion !== TERMS_VERSION) {
+    return res.status(403).json({ code: 'TERMS_REQUIRED', error: 'Please reload HandyMan and agree to the terms first.' });
+  }
+  next();
+};

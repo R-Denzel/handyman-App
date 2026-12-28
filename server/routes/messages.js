@@ -1,6 +1,8 @@
 import express from 'express';
 import prisma from '../config/database.js';
-import { authenticate } from '../middleware/auth.js';
+import { authenticate, requireTerms } from '../middleware/auth.js';
+import { findObjectionable } from '../services/contentFilter.js';
+import { isBlockedPair } from '../services/safety.js';
 import { publishMessage } from '../services/realtime.js';
 
 const router = express.Router();
@@ -50,7 +52,7 @@ router.get('/job/:jobId', authenticate, async (req, res) => {
 });
 
 // Send message
-router.post('/', authenticate, async (req, res) => {
+router.post('/', authenticate, requireTerms, async (req, res) => {
   try {
     const { jobId, content } = req.body;
 
@@ -75,6 +77,14 @@ router.post('/', authenticate, async (req, res) => {
       !['ACCEPTED', 'IN_PROGRESS'].includes(job.status)
     ) {
       return res.status(403).json({ error: 'Access denied' });
+    }
+
+    const otherId = job.customerId === req.user.id ? job.handymanId : job.customerId;
+    if (await isBlockedPair(req.user.id, otherId)) {
+      return res.status(403).json({ code: 'BLOCKED', error: 'You can no longer message each other.' });
+    }
+    if (findObjectionable(content)) {
+      return res.status(400).json({ code: 'OBJECTIONABLE', error: 'This message has language that is not allowed on HandyMan. Please reword it.' });
     }
 
     const message = await prisma.message.create({

@@ -228,6 +228,14 @@ Set `GOOGLE_CLIENT_ID` on the server to the web client ID from Google Cloud (Goo
 - If an email already has a password account, the person enters that password once to connect Google. Registration does not verify emails, so linking without it could hand someone an account another person opened.
 - The iOS and Android apps need their own client IDs and a native sign-in plugin, because Google blocks sign-in inside app web views. The server already accepts extra comma-separated IDs in `GOOGLE_CLIENT_ID`.
 
+## Privacy, safety and store rules
+
+- Public pages: `/privacy`, `/terms` and `/delete-account` (the web link Google Play asks for). The operator's name, address and email are in `client/lib/legal.ts`. Keep the policy true to the code: update it, `LEGAL_UPDATED` and the store privacy forms together.
+- When the terms change in a way that matters, change `TERMS_VERSION` in both `client/lib/legal.ts` and `server/config/legal.js`. Everyone is asked to agree again before they can post.
+- Deleting an account empties the user row and cancels or releases its open jobs. It cannot be undone.
+- User reports are saved in the `reports` table (set `resolvedAt` when handled) and deleted after 12 months. Set `SUPPORT_EMAIL`, with the `SMTP_*` values, to get an email for each one. There is no admin screen yet, so someone must check the table.
+- The abusive-language filter (`server/services/contentFilter.js`) is short and English only.
+
 ## Deploying on Vercel
 
 `vercel.json` at the repo root deploys the app as one Vercel project with two services on one domain: `client` (Next.js) serves everything, and `server` (Express) serves `/api/*`. Because they share a domain, the browser calls `/api` directly and no CORS or API URL setting is needed.

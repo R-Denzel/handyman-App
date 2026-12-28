@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import api from '@/lib/api';
 import { useAuthStore, type User } from '@/lib/store';
+import { afterSignIn } from '@/lib/afterSignIn';
 import { IconField } from '@/components/ui/AuthLayout';
 import Icon from '@/components/ui/Icon';
 
@@ -57,8 +58,7 @@ export default function GoogleSignIn({ role }: { role?: Role }) {
     try {
       const { data } = await api.post('/auth/google', { credential, ...extra });
       setAuth(data.user, data.token);
-      if (data.user.role === 'CUSTOMER') router.push('/customer/dashboard');
-      else router.push(data.created ? '/handyman/profile' : '/handyman/dashboard');
+      router.push(afterSignIn(data.user, data.created && data.user.role === 'HANDYMAN' ? '/handyman/profile' : undefined));
     } catch (err: any) {
       const reply = err.response?.data;
       if (reply?.code === 'ROLE_REQUIRED') {

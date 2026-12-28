@@ -19,6 +19,7 @@ export default function RegisterPage() {
     phone: '',
     role: 'CUSTOMER' as 'CUSTOMER' | 'HANDYMAN',
   });
+  const [acceptTerms, setAcceptTerms] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -36,7 +37,7 @@ export default function RegisterPage() {
     setLoading(true);
 
     try {
-      const response = await api.post('/auth/register', formData);
+      const response = await api.post('/auth/register', { ...formData, acceptTerms });
       setAuth(response.data.user, response.data.token);
       router.push(response.data.user.role === 'CUSTOMER' ? '/customer/dashboard' : '/handyman/profile');
     } catch (err: any) {
@@ -104,6 +105,10 @@ export default function RegisterPage() {
             </button>
           }
         />
+        <label className="flex items-start gap-3 text-sm leading-6 text-slate-700">
+          <input type="checkbox" required checked={acceptTerms} onChange={(e) => setAcceptTerms(e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0 accent-primary-500" />
+          <span>I am 18 or over, and I agree to the <Link href="/terms" className="font-bold text-primary-700 hover:underline">terms of use</Link> and <Link href="/privacy" className="font-bold text-primary-700 hover:underline">privacy policy</Link>.</span>
+        </label>
         <button type="submit" disabled={loading} className="btn-primary mt-2 w-full">
           {loading ? 'Creating account…' : isHandyman ? 'Create handyman account' : 'Create account'}
         </button>

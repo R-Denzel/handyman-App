@@ -153,6 +153,12 @@ export default function CustomerProfilePage() {
         </Link>
       </section>
 
+      <Link href="/settings" className="glass-card mt-4 flex items-center gap-3 p-5">
+        <span className="grid h-9 w-9 place-items-center rounded-full bg-mint-200 text-mint-700"><Icon name="shield" className="h-4 w-4" /></span>
+        <span className="flex-1"><span className="block text-sm font-semibold">Settings and privacy</span><span className="block text-xs text-slate-600">Your data, blocked people, delete account</span></span>
+        <Icon name="forward" className="h-4 w-4 text-slate-500" />
+      </Link>
+
       <button type="button" onClick={signOut} className="btn-secondary mt-4 w-full text-red-700"><Icon name="logout" />Sign out</button>
     </Screen>
   );
