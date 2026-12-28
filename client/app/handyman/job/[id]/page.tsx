@@ -334,14 +334,15 @@ export default function HandymanJobDetailPage() {
             <span className="shrink-0 rounded-full bg-white/70 px-2.5 py-1 text-xs font-bold text-slate-700">{statusLabel(job.status)}</span>
           </div>
           <div className="relative h-[200px] overflow-hidden rounded-2xl border border-white/60">
-            <HandymenMap center={{ lat: job.latitude, lng: job.longitude }} centerLabel="Job" handymen={[]} height="200px" zoom={14} />
-            <span className="absolute bottom-2.5 left-2.5 z-[500] flex max-w-[85%] items-center gap-1.5 rounded-full border border-white/70 bg-white/85 px-3 py-1.5 text-xs font-semibold backdrop-blur">
-              <Icon name="pin" className="h-4 w-4 shrink-0 text-primary-600" />
-              <span className="truncate">{job.address || `${job.latitude.toFixed(4)}, ${job.longitude.toFixed(4)}`}</span>
-            </span>
+            <HandymenMap center={{ lat: job.latitude, lng: job.longitude }} centerLabel="Job" handymen={[]} height="200px" zoom={14}>
+              <span className="absolute bottom-7 left-2.5 z-[2] flex max-w-[calc(100%-4.5rem)] text-ink items-center gap-1.5 rounded-full border border-white/70 bg-white/85 px-3 py-1.5 text-xs font-semibold backdrop-blur">
+                <Icon name="pin" className="h-4 w-4 shrink-0 text-primary-600" />
+                <span className="truncate">{job.address || `${job.latitude.toFixed(4)}, ${job.longitude.toFixed(4)}`}</span>
+              </span>
+            </HandymenMap>
           </div>
           <a
-            href={`https://www.openstreetmap.org/directions?to=${job.latitude}%2C${job.longitude}`}
+            href={`https://www.google.com/maps/dir/?api=1&destination=${job.latitude}%2C${job.longitude}`}
             target="_blank"
             rel="noopener noreferrer"
             className="btn-secondary w-full py-2.5 text-sm"

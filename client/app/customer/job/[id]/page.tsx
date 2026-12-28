@@ -339,19 +339,20 @@ export default function JobDetailPage() {
               onSelect={waitingForChoice ? () => setShowHandymen(true) : undefined}
               height={latestPosition ? '280px' : '200px'}
               zoom={14}
-            />
-            <span className="absolute bottom-2.5 left-2.5 z-[500] flex max-w-[85%] items-center gap-1.5 rounded-full border border-white/70 bg-white/85 px-3 py-1.5 text-xs font-semibold backdrop-blur">
-              <Icon name="pin" className="h-4 w-4 shrink-0 text-primary-600" />
-              <span className="truncate">{job.address || 'Pinned job location'}</span>
-            </span>
-            {latestPosition && (
-              <span className="absolute right-2.5 top-2.5 z-[500] flex items-center gap-1.5 rounded-full border border-white/70 bg-[#121c2a]/90 px-3 py-1.5 text-xs font-bold text-primary-300 backdrop-blur">
-                <i className="h-2 w-2 animate-pulse rounded-full bg-primary-400" />
-                {roadRoute
-                  ? `${isNearby ? 'Arriving now' : `${roadRoute.durationMin <= 1 ? 'Arriving' : `${roadRoute.durationMin} min`} · ${roadRoute.distanceKm} km`}`
-                  : formatLiveDistance(distanceKm({ lat: latestPosition.latitude, lng: latestPosition.longitude }, { lat: job.latitude, lng: job.longitude }))}
+            >
+              <span className="absolute bottom-7 left-2.5 z-[2] flex max-w-[calc(100%-4.5rem)] text-ink items-center gap-1.5 rounded-full border border-white/70 bg-white/85 px-3 py-1.5 text-xs font-semibold backdrop-blur">
+                <Icon name="pin" className="h-4 w-4 shrink-0 text-primary-600" />
+                <span className="truncate">{job.address || 'Pinned job location'}</span>
               </span>
-            )}
+              {latestPosition && (
+                <span className="absolute left-14 top-3 z-[2] flex items-center gap-1.5 rounded-full border border-white/70 bg-[#121c2a]/90 px-3 py-1.5 text-xs font-bold text-primary-300 backdrop-blur">
+                  <i className="h-2 w-2 animate-pulse rounded-full bg-primary-400" />
+                  {roadRoute
+                    ? `${isNearby ? 'Arriving now' : `${roadRoute.durationMin <= 1 ? 'Arriving' : `${roadRoute.durationMin} min`} · ${roadRoute.distanceKm} km`}`
+                    : formatLiveDistance(distanceKm({ lat: latestPosition.latitude, lng: latestPosition.longitude }, { lat: job.latitude, lng: job.longitude }))}
+                </span>
+              )}
+            </HandymenMap>
           </div>
           {job.status === 'ACCEPTED' && (
             <p className="text-xs text-slate-600">

@@ -12,7 +12,7 @@ import { CATEGORIES } from '@/lib/jobs';
 
 const HandymenMap = dynamic(() => import('@/components/HandymenMap'), {
   ssr: false,
-  loading: () => <div className="h-[240px] animate-pulse rounded-2xl bg-white/50" />,
+  loading: () => <div className="h-[260px] animate-pulse rounded-2xl bg-white/50" />,
 });
 
 const DESCRIPTION_LIMIT = 1000;
@@ -391,7 +391,7 @@ export default function CreateJobPage() {
                 handymen={nearby}
                 animate
                 zoom={14}
-                height="240px"
+                height="260px"
                 onMapClick={(loc) => {
                   setLocation(loc);
                   setLocationInputs({ latitude: String(loc.lat), longitude: String(loc.lng) });
@@ -415,7 +415,7 @@ export default function CreateJobPage() {
                   ? `No available ${categoryLabel ? categoryLabel.toLowerCase() + ' ' : ''}handymen within 10 km yet.`
                   : `${nearby.length} ${categoryLabel ? categoryLabel.toLowerCase() + ' ' : ''}handym${nearby.length === 1 ? 'a' : 'e'}n nearby.`}
               </strong>{' '}
-              Tap the map to move the job pin. Icons show approximate areas.
+              Tap the map or drag the pin to set the job location. Icons show approximate areas.
             </p>
           )}
           {locationError && <p role="status" className="mt-3 rounded-2xl bg-primary-50/90 px-3 py-2 text-sm text-primary-800">{locationError}</p>}
