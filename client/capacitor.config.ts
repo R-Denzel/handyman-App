@@ -9,6 +9,11 @@ const config: CapacitorConfig = {
   appName: 'HandyMan',
   webDir: 'out',
   backgroundColor: '#f5fafa',
+  ios: {
+    // Leaves out @capawesome/capacitor-google-sign-in: Google sign-in on iPhone has to
+    // wait for Sign in with Apple. Add every other new plugin to this list.
+    includePlugins: ['@capacitor/splash-screen', '@capacitor/status-bar'],
+  },
   plugins: {
     SplashScreen: {
       launchShowDuration: 1200,
