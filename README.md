@@ -155,6 +155,8 @@ npm run dev
 ### Authentication
 - `POST /api/auth/register` - Register new user
 - `POST /api/auth/login` - Login user
+- `GET /api/auth/google` - Google web client ID, or null when Google sign-in is off
+- `POST /api/auth/google` - Sign in, sign up or link an account with a Google ID token
 - `GET /api/auth/me` - Get current user
 - `PUT /api/auth/location` - Update user location
 
@@ -219,12 +221,21 @@ Before deploying to production:
 7. Implement rate limiting for API endpoints
 8. Add input validation and sanitization
 
+## Google sign-in
+
+Set `GOOGLE_CLIENT_ID` on the server to the web client ID from Google Cloud (Google Auth Platform > Clients). The button appears on the sign-in and sign-up pages only when it is set. The client secret is not used.
+
+- Every web address that shows the button must be listed under the client's **Authorised JavaScript origins** (for local use, both `http://localhost` and `http://localhost:3000`). Vercel preview addresses are not listed, so the button does not work there.
+- While the app's publishing status is **Testing** (Google Auth Platform > Audience), only the listed test users can sign in. Publishing needs a home page and privacy policy link on the Branding page.
+- If an email already has a password account, the person enters that password once to connect Google. Registration does not verify emails, so linking without it could hand someone an account another person opened.
+- The iOS and Android apps need their own client IDs and a native sign-in plugin, because Google blocks sign-in inside app web views. The server already accepts extra comma-separated IDs in `GOOGLE_CLIENT_ID`.
+
 ## Deploying on Vercel
 
 `vercel.json` at the repo root deploys the app as one Vercel project with two services on one domain: `client` (Next.js) serves everything, and `server` (Express) serves `/api/*`. Because they share a domain, the browser calls `/api` directly and no CORS or API URL setting is needed.
 
 1. **Database:** create a hosted Postgres (for example Neon or Supabase) and use its pooled connection string as `DATABASE_URL`.
-2. **Environment variables** (Vercel project settings): `DATABASE_URL`, `JWT_SECRET`, and optionally `OPENAI_API_KEY`, the `SMTP_*` values, `CLIENT_URL` (your deployed address, for password reset links) and `OSRM_URL`.
+2. **Environment variables** (Vercel project settings): `DATABASE_URL`, `JWT_SECRET`, and optionally `GOOGLE_CLIENT_ID`, `OPENAI_API_KEY`, the `SMTP_*` values, `CLIENT_URL` (your deployed address, for password reset links) and `OSRM_URL`.
 3. **Migrations:** Vercel does not run them. Run `npx prisma migrate deploy` in `server/` from your machine with `DATABASE_URL` pointing at the hosted database (use the direct, non-pooled address if your provider gives one), and `npm run prisma:seed` once for the category fees.
 4. **Real-time:** serverless functions cannot hold WebSockets, so the deployed app polls instead. Intervals are in `client/lib/realtime/config.ts`: about 4 to 6 seconds for a job being watched, 3 seconds for an open chat, 5 seconds for a shared trip position, and 5 seconds (handyman) or 8 seconds (customer) for the jobs list. Polling only runs for screens that are open, stops while the tab is hidden (and catches up when you return), slows down after 2 minutes of no activity, backs off after errors, and skips finished jobs. To move to Socket.IO on a long-running server, or to Ably or Pusher, set `NEXT_PUBLIC_SOCKET_URL` or add a client in `client/lib/realtime/index.ts`; the server publishes every live event through `server/services/realtime.js`, so routes and screens don't change.
 5. Run all services locally with `vercel dev`.

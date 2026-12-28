@@ -6,6 +6,7 @@ import Link from 'next/link';
 import api from '@/lib/api';
 import { useAuthStore } from '@/lib/store';
 import AuthLayout, { IconField } from '@/components/ui/AuthLayout';
+import GoogleSignIn from '@/components/GoogleSignIn';
 import Icon from '@/components/ui/Icon';
 
 export default function RegisterPage() {
@@ -107,6 +108,7 @@ export default function RegisterPage() {
           {loading ? 'Creating account…' : isHandyman ? 'Create handyman account' : 'Create account'}
         </button>
       </form>
+      <GoogleSignIn role={formData.role} />
     </AuthLayout>
   );
 }

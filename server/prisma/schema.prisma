@@ -44,7 +44,10 @@ enum MessageType {
 model User {
   id            String   @id @default(cuid())
   email         String   @unique
-  password      String
+  // Null for accounts created with Google that have never set a password
+  password      String?
+  // Google's permanent account id (the ID token's "sub"), set once linked
+  googleId      String?  @unique
   name          String
   phone         String?
   role          UserRole

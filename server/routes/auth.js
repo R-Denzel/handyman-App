@@ -6,6 +6,7 @@ import { rateLimit } from 'express-rate-limit';
 import prisma from '../config/database.js';
 import { authenticate } from '../middleware/auth.js';
 import { isEmailConfigured, sendPasswordResetEmail } from '../services/emailService.js';
+import { GoogleUnavailableError, googleClientIds, verifyGoogleCredential } from '../services/googleAuth.js';
 
 const router = express.Router();
 const passwordResetLimiter = rateLimit({
@@ -14,7 +15,20 @@ const passwordResetLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
 });
+const googleLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many attempts. Please try again in a few minutes.' },
+});
 const passwordResetMessage = 'If an account exists for that email, a reset link has been sent.';
+
+const createToken = (userId) => jwt.sign(
+  { userId },
+  process.env.JWT_SECRET,
+  { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
+);
 
 // Register
 router.post('/register', async (req, res) => {
@@ -78,11 +92,7 @@ router.post('/register', async (req, res) => {
     });
 
     // Generate token
-    const token = jwt.sign(
-      { userId: user.id },
-      process.env.JWT_SECRET,
-      { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
-    );
+    const token = createToken(user.id);
 
     res.status(201).json({
       user,
@@ -114,20 +124,17 @@ router.post('/login', async (req, res) => {
     }
 
     // Check password
-    const isValid = await bcrypt.compare(password, user.password);
+    // (accounts created with Google have no password until they set one by reset)
+    const isValid = Boolean(user.password) && await bcrypt.compare(password, user.password);
 
     if (!isValid) {
       return res.status(401).json({ error: 'Invalid credentials' });
     }
 
     // Generate token
-    const token = jwt.sign(
-      { userId: user.id },
-      process.env.JWT_SECRET,
-      { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
-    );
+    const token = createToken(user.id);
 
-    const { password: _, ...userWithoutPassword } = user;
+    const { password: _, googleId: __, ...userWithoutPassword } = user;
 
     res.json({
       user: userWithoutPassword,
@@ -136,6 +143,97 @@ router.post('/login', async (req, res) => {
   } catch (error) {
     console.error('Login error:', error);
     res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// Lets the client show the Google button only when it is set up. Client IDs are public.
+router.get('/google', (req, res) => {
+  res.json({ clientId: googleClientIds()[0] ?? null });
+});
+
+// Sign in, sign up or link an existing account with a Google ID token.
+// Replies 409 with a `code` when one more thing is needed from the person:
+//   ROLE_REQUIRED      no account yet: send again with `role`
+//   PASSWORD_REQUIRED  a password account has this email: send again with `password`
+router.post('/google', googleLimiter, async (req, res) => {
+  const { credential, role, password } = req.body;
+
+  if (googleClientIds().length === 0) {
+    return res.status(503).json({ error: 'Google sign-in is not configured on this server.' });
+  }
+  if (typeof credential !== 'string' || !credential) {
+    return res.status(400).json({ error: 'Google credential required' });
+  }
+  if (role !== undefined && !['CUSTOMER', 'HANDYMAN'].includes(role)) {
+    return res.status(400).json({ error: 'Invalid role' });
+  }
+
+  const select = {
+    id: true, email: true, name: true, role: true, phone: true, avatar: true,
+  };
+
+  try {
+    const profile = await verifyGoogleCredential(credential);
+    if (!profile) {
+      return res.status(401).json({ error: 'Google sign-in could not be verified. Please try again.' });
+    }
+
+    let user = await prisma.user.findUnique({ where: { googleId: profile.googleId }, select });
+    let created = false;
+
+    if (!user) {
+      const existing = await prisma.user.findUnique({
+        where: { email: profile.email },
+        select: { id: true, password: true, googleId: true },
+      });
+
+      if (existing) {
+        // Registration does not verify emails, so someone else may have opened this
+        // account with the person's address. Only link it to whoever knows its password.
+        if (existing.googleId || !existing.password) {
+          return res.status(409).json({ error: 'This email is already linked to a different Google account.' });
+        }
+        if (typeof password !== 'string' || !password) {
+          return res.status(409).json({
+            code: 'PASSWORD_REQUIRED',
+            email: profile.email,
+            error: 'You already have an account with this email. Enter your password to connect Google.',
+          });
+        }
+        if (!(await bcrypt.compare(password, existing.password))) {
+          return res.status(401).json({ code: 'WRONG_PASSWORD', error: 'That password is not correct.' });
+        }
+        user = await prisma.user.update({
+          where: { id: existing.id },
+          data: { googleId: profile.googleId },
+          select,
+        });
+      } else {
+        if (!role) {
+          return res.status(409).json({
+            code: 'ROLE_REQUIRED',
+            email: profile.email,
+            name: profile.name,
+            error: 'Choose how you will use HandyMan to finish creating your account.',
+          });
+        }
+        user = await prisma.user.create({ data: { ...profile, role }, select });
+        created = true;
+      }
+    }
+
+    return res.status(created ? 201 : 200).json({ user, token: createToken(user.id), created });
+  } catch (error) {
+    if (error instanceof GoogleUnavailableError) {
+      console.error('Google sign-in unavailable:', error);
+      return res.status(503).json({ error: 'Google sign-in is unavailable right now. Please try again.' });
+    }
+    // Two requests at once for the same new account: the other one created it.
+    if (error.code === 'P2002') {
+      return res.status(409).json({ error: 'Your account was just created. Please sign in again.' });
+    }
+    console.error('Google sign-in error:', error);
+    return res.status(500).json({ error: 'Internal server error' });
   }
 });
 
