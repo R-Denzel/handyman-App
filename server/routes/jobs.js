@@ -1,9 +1,11 @@
 import express from 'express';
 import prisma from '../config/database.js';
-import { authenticate, authorize } from '../middleware/auth.js';
+import { authenticate, authorize, requireTerms } from '../middleware/auth.js';
 import { calculateDistance, findNearbyHandymen, toPublicProvider } from '../services/locationService.js';
 import { hideReviews, sanitizeJob } from '../services/reviewPrivacy.js';
-import { publishJobUpdate, publishJobAssigned, publishJobAvailable } from '../services/realtime.js';
+import { publishJobUpdate, publishJobAssigned, publishJobAvailable, removeFromJobRoom } from '../services/realtime.js';
+import { findObjectionable } from '../services/contentFilter.js';
+import { blockedUserIds, isBlockedPair } from '../services/safety.js';
 import { categorizeIssue } from '../services/aiService.js';
 
 const router = express.Router();
@@ -37,7 +39,7 @@ router.post('/suggest-category', authenticate, authorize('CUSTOMER'), async (req
     return res.status(400).json({ error: 'Describe the problem first' });
   }
   try {
-    const category = await categorizeIssue(description.trim().slice(0, 1000));
+    const category = await categorizeIssue(description.trim().slice(0, 1000), { allowAi: req.user.aiSuggestions });
     res.json({ category: SERVICE_CATEGORIES.includes(category) ? category : 'GENERAL' });
   } catch (error) {
     console.error('Category suggestion error:', error);
@@ -46,7 +48,7 @@ router.post('/suggest-category', authenticate, authorize('CUSTOMER'), async (req
 });
 
 // Create job request
-router.post('/', authenticate, authorize('CUSTOMER'), async (req, res) => {
+router.post('/', authenticate, authorize('CUSTOMER'), requireTerms, async (req, res) => {
   try {
     const { description, latitude, longitude, address, category: chosenCategory } = req.body;
 
@@ -70,8 +72,12 @@ router.post('/', authenticate, authorize('CUSTOMER'), async (req, res) => {
       return res.status(400).json({ error: 'Address must be text' });
     }
 
+    if (findObjectionable(description) || findObjectionable(address)) {
+      return res.status(400).json({ error: 'Your request has language that is not allowed on HandyMan. Please reword it.' });
+    }
+
     // Use the customer's chosen category; otherwise suggest one from the description.
-    const category = chosenCategory || await categorizeIssue(description);
+    const category = chosenCategory || await categorizeIssue(description, { allowAi: req.user.aiSuggestions });
     const categoryConfig = await prisma.serviceCategoryConfig.findUnique({ where: { category } });
     const basePrice = categoryConfig?.minPrice ?? SERVICE_MIN_PRICES[category] ?? SERVICE_MIN_PRICES.GENERAL;
 
@@ -103,8 +109,9 @@ router.post('/', authenticate, authorize('CUSTOMER'), async (req, res) => {
     });
 
     findNearbyHandymen(prisma, job.latitude, job.longitude, job.category, 10)
-      .then((handymen) => {
-        handymen.forEach((handyman) => publishJobAvailable(req, handyman.id, job));
+      .then(async (handymen) => {
+        const blocked = await blockedUserIds(req.user.id);
+        handymen.filter((handyman) => !blocked.has(handyman.id)).forEach((handyman) => publishJobAvailable(req, handyman.id, job));
       })
       .catch((error) => console.error('Job availability notification failed:', error));
 
@@ -141,7 +148,8 @@ router.get('/:jobId/handymen', authenticate, async (req, res) => {
       10 // 10km radius
     );
 
-    res.json(handymen.map(toPublicProvider));
+    const blocked = await blockedUserIds(req.user.id);
+    res.json(handymen.filter((handyman) => !blocked.has(handyman.id)).map(toPublicProvider));
   } catch (error) {
     console.error('Get handymen error:', error);
     res.status(500).json({ error: 'Internal server error' });
@@ -174,7 +182,7 @@ router.post('/:jobId/assign', authenticate, authorize('CUSTOMER'), async (req, r
       job.category,
       10
     );
-    if (!nearbyHandymen.some((handyman) => handyman.id === handymanId)) {
+    if (!nearbyHandymen.some((handyman) => handyman.id === handymanId) || await isBlockedPair(req.user.id, handymanId)) {
       return res.status(404).json({ error: 'This handyman is unavailable or does not provide this service' });
     }
 
@@ -264,6 +272,10 @@ router.post('/:jobId/accept', authenticate, authorize('HANDYMAN'), async (req, r
       return res.status(409).json({ error: 'Job is assigned to another handyman' });
     }
 
+    if (await isBlockedPair(req.user.id, job.customerId)) {
+      return res.status(409).json({ error: 'Job is no longer available' });
+    }
+
     const accepted = await prisma.job.updateMany({
       where: { id: jobId, status: 'PENDING', OR: [{ handymanId: null }, { handymanId: req.user.id }] },
       data: {
@@ -349,6 +361,7 @@ router.post('/:jobId/reject', authenticate, authorize('HANDYMAN'), async (req, r
         handyman: { select: { id: true, name: true, phone: true, avatar: true, rating: true, ratingCount: true } },
       },
     });
+    removeFromJobRoom(req, job.id, req.user.id);
     emitJobUpdate(req, updatedJob);
     res.json(updatedJob);
   } catch (error) {
@@ -590,6 +603,9 @@ router.post('/:jobId/rate', authenticate, authorize('CUSTOMER'), async (req, res
     if (req.body.review !== undefined && req.body.review !== null && typeof req.body.review !== 'string') {
       return res.status(400).json({ error: 'Review must be text' });
     }
+    if (findObjectionable(review)) {
+      return res.status(400).json({ error: 'Your review has language that is not allowed on HandyMan. Please reword it.' });
+    }
     if (review.length > 1000) {
       return res.status(400).json({ error: 'Reviews must be 1,000 characters or fewer' });
     }
@@ -662,6 +678,9 @@ router.post('/:jobId/rate-customer', authenticate, authorize('HANDYMAN'), async 
     }
     if (req.body.review !== undefined && req.body.review !== null && typeof req.body.review !== 'string') {
       return res.status(400).json({ error: 'Review must be text' });
+    }
+    if (findObjectionable(review)) {
+      return res.status(400).json({ error: 'Your review has language that is not allowed on HandyMan. Please reword it.' });
     }
     if (review.length > 1000) {
       return res.status(400).json({ error: 'Reviews must be 1,000 characters or fewer' });
@@ -796,6 +815,7 @@ router.get('/', authenticate, async (req, res) => {
           status: 'PENDING',
           handymanId: null,
           category: { in: req.user.serviceCategories },
+          customerId: { notIn: [...await blockedUserIds(req.user.id)] },
         }
       : { id: '__no_available_jobs__' };
     const where = req.user.role === 'CUSTOMER'
@@ -897,7 +917,8 @@ router.get('/:jobId', authenticate, async (req, res) => {
     }
 
     const isAvailableForHandyman = req.user.role === 'HANDYMAN' && job.status === 'PENDING' &&
-      (!job.handymanId || job.handymanId === req.user.id);
+      (!job.handymanId || job.handymanId === req.user.id) &&
+      !(await isBlockedPair(req.user.id, job.customerId));
     if (job.customerId !== req.user.id && job.handymanId !== req.user.id && !isAvailableForHandyman) {
       return res.status(403).json({ error: 'Access denied' });
     }

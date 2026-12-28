@@ -5,11 +5,12 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import api from '@/lib/api';
 import { useAuthStore } from '@/lib/store';
 import { getSocket } from '@/lib/socket';
+import ReportBlock from '@/components/ReportBlock';
 import Chat from '@/components/Chat';
 import dynamic from 'next/dynamic';
 import { Screen, TopBar, Avatar, Stars, LoadingScreen } from '@/components/ui/Screen';
 import Icon from '@/components/ui/Icon';
-import { categoryLabel, categoryIcon, formatMoney, formatTime, shortJobId, statusLabel } from '@/lib/jobs';
+import { categoryLabel, categoryIcon, formatMoney, formatTime, shortJobId, statusLabel, DELETED_USER } from '@/lib/jobs';
 
 const HandymenMap = dynamic(() => import('@/components/HandymenMap'), {
   ssr: false,
@@ -207,6 +208,13 @@ export default function HandymanJobDetail() {
     }
   };
 
+  const afterBlock = () => {
+    setShowChat(false);
+    // Jobs that had not started are no longer mine to see.
+    if (job?.status === 'PENDING' || job?.status === 'ACCEPTED') router.push('/handyman/dashboard');
+    else void fetchJob();
+  };
+
   const startJob = async () => {
     setActionLoading(true);
     setActionError('');
@@ -293,6 +301,8 @@ export default function HandymanJobDetail() {
   const isMyJob = job.handyman?.id === user?.id;
   const customerFirst = job.customer.name.split(' ')[0];
   const awaitingExtension = Boolean(job.extensionPrice && !job.finalPrice);
+  const customerDeleted = job.customer.name === DELETED_USER; // its place is erased too
+  const placeIsExact = isMyJob && job.status !== 'PENDING';
   const canChat = isMyJob && (job.status === 'ACCEPTED' || job.status === 'IN_PROGRESS');
   const isClosed = ['COMPLETED', 'CANCELLED', 'REJECTED'].includes(job.status);
 
@@ -333,46 +343,56 @@ export default function HandymanJobDetail() {
             </p>
             <span className="shrink-0 rounded-full bg-white/70 px-2.5 py-1 text-xs font-bold text-slate-700">{statusLabel(job.status)}</span>
           </div>
-          <div className="relative h-[200px] overflow-hidden rounded-2xl border border-white/60">
-            <HandymenMap center={{ lat: job.latitude, lng: job.longitude }} centerLabel="Job" handymen={[]} height="200px" zoom={14} />
-            <span className="absolute bottom-2.5 left-2.5 z-[500] flex max-w-[85%] items-center gap-1.5 rounded-full border border-white/70 bg-white/85 px-3 py-1.5 text-xs font-semibold backdrop-blur">
-              <Icon name="pin" className="h-4 w-4 shrink-0 text-primary-600" />
-              <span className="truncate">{job.address || `${job.latitude.toFixed(4)}, ${job.longitude.toFixed(4)}`}</span>
-            </span>
-          </div>
-          <a
-            href={`https://www.openstreetmap.org/directions?to=${job.latitude}%2C${job.longitude}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="btn-secondary w-full py-2.5 text-sm"
-          >
-            <Icon name="navigate" className="h-4 w-4" />Get directions
-          </a>
+          {!customerDeleted && (
+            <div className="relative h-[200px] overflow-hidden rounded-2xl border border-white/60">
+              <HandymenMap center={{ lat: job.latitude, lng: job.longitude }} centerLabel="Job" handymen={[]} height="200px" zoom={14}>
+                <span className="absolute bottom-7 left-2.5 z-[2] flex max-w-[calc(100%-4.5rem)] text-ink items-center gap-1.5 rounded-full border border-white/70 bg-white/85 px-3 py-1.5 text-xs font-semibold backdrop-blur">
+                  <Icon name="pin" className="h-4 w-4 shrink-0 text-primary-600" />
+                  <span className="truncate">{!placeIsExact ? 'Approximate area' : job.address || `${job.latitude.toFixed(4)}, ${job.longitude.toFixed(4)}`}</span>
+                </span>
+              </HandymenMap>
+            </div>
+          )}
+          {!customerDeleted && placeIsExact && (
+            <a
+              href={`https://www.google.com/maps/dir/?api=1&destination=${job.latitude}%2C${job.longitude}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn-secondary w-full py-2.5 text-sm"
+            >
+              <Icon name="navigate" className="h-4 w-4" />Get directions
+            </a>
+          )}
         </section>
 
-        <section className="glass-card flex items-center justify-between gap-3 p-4">
-          <div className="flex min-w-0 items-center gap-3">
-            <Avatar name={job.customer.name} ring />
-            <div className="min-w-0">
-              <p className="truncate text-lg font-bold">{job.customer.name}</p>
-              <p className="flex items-center gap-1 text-sm text-slate-600">
-                Customer
-                {job.customer.customerScore && job.customer.customerScoreCount ? (
-                  <span className="inline-flex items-center gap-0.5 font-semibold text-slate-700">
-                    · <Icon name="star" filled className="h-3.5 w-3.5 text-primary-400" /> {job.customer.customerScore.toFixed(1)} ({job.customer.customerScoreCount})
-                  </span>
-                ) : <span> · New customer</span>}
-              </p>
+        <section className="glass-card p-4">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <Avatar name={job.customer.name} ring />
+              <div className="min-w-0">
+                <p className="truncate text-lg font-bold">{job.customer.name}</p>
+                <p className="flex items-center gap-1 text-sm text-slate-600">
+                  Customer
+                  {job.customer.customerScore && job.customer.customerScoreCount ? (
+                    <span className="inline-flex items-center gap-0.5 font-semibold text-slate-700">
+                      · <Icon name="star" filled className="h-3.5 w-3.5 text-primary-400" /> {job.customer.customerScore.toFixed(1)} ({job.customer.customerScoreCount})
+                    </span>
+                  ) : <span> · New customer</span>}
+                </p>
+              </div>
+            </div>
+            <div className="flex gap-2">
+              {isMyJob && job.customer.phone && !isClosed && (
+                <a href={`tel:${job.customer.phone}`} aria-label={`Call ${customerFirst}`} className="glass-circle"><Icon name="phone" /></a>
+              )}
+              {canChat && (
+                <button type="button" onClick={() => setShowChat(true)} aria-label={`Message ${customerFirst}`} className="glass-circle bg-primary-400/90 hover:bg-primary-300"><Icon name="chat" /></button>
+              )}
             </div>
           </div>
-          <div className="flex gap-2">
-            {isMyJob && job.customer.phone && !isClosed && (
-              <a href={`tel:${job.customer.phone}`} aria-label={`Call ${customerFirst}`} className="glass-circle"><Icon name="phone" /></a>
-            )}
-            {canChat && (
-              <button type="button" onClick={() => setShowChat(true)} aria-label={`Message ${customerFirst}`} className="glass-circle bg-primary-400/90 hover:bg-primary-300"><Icon name="chat" /></button>
-            )}
-          </div>
+          {!customerDeleted && (
+            <div className="mt-3"><ReportBlock person={job.customer} jobId={job.id} onBlocked={afterBlock} /></div>
+          )}
         </section>
 
         {job.status === 'ACCEPTED' && isMyJob && (
@@ -515,10 +535,12 @@ export default function HandymanJobDetail() {
       {showChat && (
         <Chat
           jobId={jobId}
+          peerId={job.customer.id}
           peerName={job.customer.name}
           subtitle={`${statusLabel(job.status)} · ${categoryLabel(job.category)}`}
           quickReplies={job.status === 'ACCEPTED' ? ['On my way', 'I have arrived', 'Running a few minutes late'] : ['Work is going well', 'Almost done', 'Please check the work']}
           onClose={() => setShowChat(false)}
+          onBlocked={afterBlock}
         />
       )}
     </Screen>

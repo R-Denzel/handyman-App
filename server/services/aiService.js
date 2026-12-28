@@ -48,10 +48,11 @@ export async function speechToText(audioFile) {
 }
 
 /**
- * Categorize issue description into service category using OpenAI
+ * Categorize issue description into service category. The text goes to OpenAI only
+ * when the customer turned that on (User.aiSuggestions); otherwise keywords are used.
  */
-export async function categorizeIssue(description) {
-  const openai = getOpenAI();
+export async function categorizeIssue(description, { allowAi = false } = {}) {
+  const openai = allowAi ? getOpenAI() : null;
   if (!openai) {
     return categorizeByKeywords(description);
   }

@@ -60,3 +60,6 @@ export const initials = (name?: string | null) =>
     .slice(0, 2)
     .map((part) => part[0]!.toUpperCase())
     .join('');
+
+// Name the server gives an account whose owner deleted it.
+export const DELETED_USER = 'Deleted user';

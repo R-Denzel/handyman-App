@@ -1,4 +1,4 @@
-package com.denzel.handyman;
+package com.handymanofficial.app;
 
 import android.os.Bundle;
 import androidx.activity.EdgeToEdge;

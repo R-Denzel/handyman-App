@@ -14,7 +14,7 @@ import { CATEGORIES, categoryLabel, categoryIcon, isActiveStatus, shortJobId, st
 
 const HandymenMap = dynamic(() => import('@/components/HandymenMap'), {
   ssr: false,
-  loading: () => <div className="h-[300px] animate-pulse rounded-2xl bg-white/10" />,
+  loading: () => <div className="h-[340px] animate-pulse rounded-2xl bg-white/10" />,
 });
 
 interface NearbyHandyman {
@@ -267,22 +267,24 @@ export default function CustomerDashboard() {
               animate={mapView === 'live'}
               selectedId={selectedHandyman}
               onSelect={setSelectedHandyman}
-              height="300px"
-            />
-            {selected && (
-              <div className="absolute inset-x-3 bottom-3 z-[500] flex items-center gap-3 rounded-2xl border border-white/20 bg-[#121c2a]/90 p-3 text-white shadow-lg backdrop-blur">
-                <Avatar name={selected.name} size="sm" />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-bold">{selected.name}</p>
-                  <p className="flex items-center gap-1 text-xs text-white/70">
-                    <Icon name="star" filled className="h-3.5 w-3.5 text-primary-400" />
-                    {selected.rating && selected.ratingCount ? `${selected.rating.toFixed(1)} (${selected.ratingCount})` : 'New'} · {formatApproxDistance(selected.distance)}{selected.topRated ? <span className="ml-1 rounded-full bg-primary-400 px-1.5 py-0.5 text-[10px] font-bold text-[#261a00]">Top rated</span> : null}
-                  </p>
-                  <p className="truncate text-xs text-white/60">{selected.serviceCategories.map(categoryLabel).join(', ')}</p>
+              height="340px"
+              defaultTheme="dark"
+            >
+              {selected && (
+                <div className="absolute inset-x-3 bottom-8 z-[5] flex items-center gap-3 rounded-2xl border border-white/20 bg-[#121c2a]/90 p-3 text-white shadow-lg sm:max-w-sm backdrop-blur">
+                  <Avatar name={selected.name} size="sm" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-bold">{selected.name}</p>
+                    <p className="flex items-center gap-1 text-xs text-white/70">
+                      <Icon name="star" filled className="h-3.5 w-3.5 text-primary-400" />
+                      {selected.rating && selected.ratingCount ? `${selected.rating.toFixed(1)} (${selected.ratingCount})` : 'New'} · {formatApproxDistance(selected.distance)}{selected.topRated ? <span className="ml-1 rounded-full bg-primary-400 px-1.5 py-0.5 text-[10px] font-bold text-[#261a00]">Top rated</span> : null}
+                    </p>
+                    <p className="truncate text-xs text-white/60">{selected.serviceCategories.map(categoryLabel).join(', ')}</p>
+                  </div>
+                  <button onClick={() => setSelectedHandyman(null)} aria-label="Close" className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-white/70 hover:bg-white/10"><Icon name="close" className="h-4 w-4" /></button>
                 </div>
-                <button onClick={() => setSelectedHandyman(null)} aria-label="Close" className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-white/70 hover:bg-white/10"><Icon name="close" className="h-4 w-4" /></button>
-              </div>
-            )}
+              )}
+            </HandymenMap>
           </div>
         ) : (
           <div className="mt-3 grid h-[180px] place-items-center rounded-2xl bg-white/10 px-5 text-center text-sm text-white/70">
@@ -294,7 +296,7 @@ export default function CustomerDashboard() {
           <span className="font-semibold text-white/60">Key:</span>
           <span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-primary-400" />Available now</span>
           <span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-mint-200" />Selected</span>
-          <span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-white" />You</span>
+          <span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-blue-600 ring-2 ring-white" />You</span>
         </div>
         <p className="mt-2 text-xs text-white/50">Icons show approximate areas, not exact locations.</p>
       </section>

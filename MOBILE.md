@@ -81,10 +81,11 @@ so job pages now use `/customer/job?id=<id>` and `/handyman/job?id=<id>` on the 
 
 ## Before publishing: still to decide or supply
 
-1. **Bundle id / package name.** Placeholder is `com.denzel.handyman` in
+1. **Bundle id / package name: decided, `com.handymanofficial.app`.** It is set in
    `client/capacitor.config.ts`, `android/app/build.gradle` (`applicationId`,
-   `namespace`) and the Xcode project (`PRODUCT_BUNDLE_IDENTIFIER`). It cannot change
-   after the first store upload.
+   `namespace`, plus the `MainActivity.java` package) and the Xcode project
+   (`PRODUCT_BUNDLE_IDENTIFIER`). It cannot change after the first store upload. If a
+   store says it is taken, change it in all of those places before uploading.
 2. **Hosted https backend URL** for `NEXT_PUBLIC_API_URL`.
 3. **Apple Developer Program** membership (for TestFlight / App Store) and a Mac or cloud Mac.
    Set the signing team in Xcode under Signing & Capabilities.

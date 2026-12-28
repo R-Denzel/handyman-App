@@ -19,6 +19,7 @@ export interface User {
   customerScoreCount?: number;
   totalJobs?: number;
   isAvailable?: boolean;
+  termsVersion?: string | null;
 }
 
 interface AuthStore {

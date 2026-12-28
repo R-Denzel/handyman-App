@@ -45,13 +45,10 @@ Create `client/.env.local` file:
 
 ```env
 NEXT_PUBLIC_API_URL=http://localhost:5000
-NEXT_PUBLIC_GOOGLE_MAPS_API_KEY=your-google-maps-api-key
 NEXT_PUBLIC_SOCKET_URL=http://localhost:5000
 ```
 
-**Important**:
-- Get your Google Maps API key from https://console.cloud.google.com/
-- Enable the following APIs: Maps JavaScript API, Geocoding API
+The map needs no API key.
 
 ## Step 4: Install Dependencies
 
@@ -124,10 +121,9 @@ npm run dev
 - Check your DATABASE_URL is correct
 - Ensure Prisma CLI is installed: `npm install -g prisma`
 
-### Google Maps Not Loading
-- Verify your API key is correct
-- Check API key restrictions in Google Cloud Console
-- Ensure Maps JavaScript API is enabled
+### Map streets not loading
+- Check that your network allows https://tiles.openfreemap.org
+- If you set `NEXT_PUBLIC_MAP_TILES_URL`, check it points to a TileJSON address in the OpenMapTiles format
 
 ### OpenAI API Errors
 - Verify your API key is valid

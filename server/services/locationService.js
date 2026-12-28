@@ -52,6 +52,7 @@ export async function findNearbyHandymen(
     where: {
       role: 'HANDYMAN',
       isAvailable: true,
+      deletedAt: null,
       // No category: any handyman who offers at least one service.
       serviceCategories: category ? { has: category } : { isEmpty: false },
       latitude: { not: null },

@@ -8,7 +8,7 @@ A full-stack web application connecting customers with skilled handymen in their
 - **Backend**: Node.js, Express (JavaScript/ES Modules)
 - **Database**: PostgreSQL with Prisma ORM
 - **Real-time**: Socket.IO
-- **Maps**: Google Maps API
+- **Maps**: MapLibre GL with OpenStreetMap data from OpenFreeMap (no API key)
 - **AI**: OpenAI API (GPT for categorization), Browser Web Speech API (speech-to-text)
 - **Authentication**: JWT
 
@@ -36,7 +36,7 @@ A full-stack web application connecting customers with skilled handymen in their
    - Live location tracking during job execution
 
 5. **Geolocation**
-   - Google Maps integration
+   - Light and dark street map with zoom, recentre and full screen
    - Location-based handyman discovery
    - Live tracking visualization
 
@@ -64,7 +64,6 @@ handyman/
 
 - Node.js 18+ and npm
 - PostgreSQL database
-- Google Maps API key
 - OpenAI API key
 
 ### Installation
@@ -95,7 +94,7 @@ npm run prisma:migrate
 
 4. **Configure environment variables:**
 
-Copy the examples and fill in your values: `server/.env.example` to `server/.env`, and `client/.env.example` to `client/.env.local`. The OpenAI, SMTP and Google Maps keys are optional.
+Copy the examples and fill in your values: `server/.env.example` to `server/.env`, and `client/.env.example` to `client/.env.local`. The OpenAI and SMTP keys are optional, and the map needs no key.
 
 Then seed the service categories (and, optionally, development test accounts):
 
@@ -122,7 +121,6 @@ Create `client/.env.local` file:
 
 ```env
 NEXT_PUBLIC_API_URL=http://localhost:5000
-NEXT_PUBLIC_GOOGLE_MAPS_API_KEY=your-google-maps-api-key
 NEXT_PUBLIC_SOCKET_URL=http://localhost:5000
 ```
 
@@ -155,6 +153,8 @@ npm run dev
 ### Authentication
 - `POST /api/auth/register` - Register new user
 - `POST /api/auth/login` - Login user
+- `GET /api/auth/google` - Google web client ID, or null when Google sign-in is off
+- `POST /api/auth/google` - Sign in, sign up or link an account with a Google ID token
 - `GET /api/auth/me` - Get current user
 - `PUT /api/auth/location` - Update user location
 
@@ -223,12 +223,29 @@ Before deploying to production:
 
 The client also ships as native iOS and Android apps (Capacitor). See [MOBILE.md](MOBILE.md).
 
+## Google sign-in
+
+Set `GOOGLE_CLIENT_ID` on the server to the web client ID from Google Cloud (Google Auth Platform > Clients). The button appears on the sign-in and sign-up pages only when it is set. The client secret is not used.
+
+- Every web address that shows the button must be listed under the client's **Authorised JavaScript origins** (for local use, both `http://localhost` and `http://localhost:3000`). Vercel preview addresses are not listed, so the button does not work there.
+- While the app's publishing status is **Testing** (Google Auth Platform > Audience), only the listed test users can sign in. Publishing needs a home page and privacy policy link on the Branding page.
+- If an email already has a password account, the person enters that password once to connect Google. Registration does not verify emails, so linking without it could hand someone an account another person opened.
+- The iOS and Android apps need their own client IDs and a native sign-in plugin, because Google blocks sign-in inside app web views. The server already accepts extra comma-separated IDs in `GOOGLE_CLIENT_ID`.
+
+## Privacy, safety and store rules
+
+- Public pages: `/privacy`, `/terms` and `/delete-account` (the web link Google Play asks for). The operator's name, address and email are in `client/lib/legal.ts`. Keep the policy true to the code: update it, `LEGAL_UPDATED` and the store privacy forms together.
+- When the terms change in a way that matters, change `TERMS_VERSION` in both `client/lib/legal.ts` and `server/config/legal.js`. Everyone is asked to agree again before they can post.
+- Deleting an account empties the user row and cancels or releases its open jobs. It cannot be undone.
+- User reports are saved in the `reports` table (set `resolvedAt` when handled) and deleted after 12 months. Set `SUPPORT_EMAIL`, with the `SMTP_*` values, to get an email for each one. There is no admin screen yet, so someone must check the table.
+- The abusive-language filter (`server/services/contentFilter.js`) is short and English only.
+
 ## Deploying on Vercel
 
 `vercel.json` at the repo root deploys the app as one Vercel project with two services on one domain: `client` (Next.js) serves everything, and `server` (Express) serves `/api/*`. Because they share a domain, the browser calls `/api` directly and no CORS or API URL setting is needed.
 
 1. **Database:** create a hosted Postgres (for example Neon or Supabase) and use its pooled connection string as `DATABASE_URL`.
-2. **Environment variables** (Vercel project settings): `DATABASE_URL`, `JWT_SECRET`, and optionally `OPENAI_API_KEY`, the `SMTP_*` values, `CLIENT_URL` (your deployed address, for password reset links) and `OSRM_URL`.
+2. **Environment variables** (Vercel project settings): `DATABASE_URL`, `JWT_SECRET`, and optionally `GOOGLE_CLIENT_ID`, `OPENAI_API_KEY`, the `SMTP_*` values, `CLIENT_URL` (your deployed address, for password reset links) and `OSRM_URL`.
 3. **Migrations:** Vercel does not run them. Run `npx prisma migrate deploy` in `server/` from your machine with `DATABASE_URL` pointing at the hosted database (use the direct, non-pooled address if your provider gives one), and `npm run prisma:seed` once for the category fees.
 4. **Real-time:** serverless functions cannot hold WebSockets, so the deployed app polls instead. Intervals are in `client/lib/realtime/config.ts`: about 4 to 6 seconds for a job being watched, 3 seconds for an open chat, 5 seconds for a shared trip position, and 5 seconds (handyman) or 8 seconds (customer) for the jobs list. Polling only runs for screens that are open, stops while the tab is hidden (and catches up when you return), slows down after 2 minutes of no activity, backs off after errors, and skips finished jobs. To move to Socket.IO on a long-running server, or to Ably or Pusher, set `NEXT_PUBLIC_SOCKET_URL` or add a client in `client/lib/realtime/index.ts`; the server publishes every live event through `server/services/realtime.js`, so routes and screens don't change.
 5. Run all services locally with `vercel dev`.

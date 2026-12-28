@@ -4,9 +4,8 @@ import type { CapacitorConfig } from '@capacitor/cli';
 // Next.js client (npm run build:mobile -> out/) and talk to the hosted API.
 // See ../MOBILE.md.
 const config: CapacitorConfig = {
-  // PLACEHOLDER: replace with the final bundle ID before the first store upload.
-  // It cannot be changed after an app is published.
-  appId: 'com.denzel.handyman',
+  // Final app id (Dee chose it, Dec 2026). It cannot change after the first store upload.
+  appId: 'com.handymanofficial.app',
   appName: 'HandyMan',
   webDir: 'out',
   backgroundColor: '#f5fafa',

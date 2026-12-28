@@ -6,6 +6,7 @@ import { useAuthStore } from '@/lib/store';
 import { getSocket } from '@/lib/socket';
 import Icon from '@/components/ui/Icon';
 import { Avatar } from '@/components/ui/Screen';
+import ReportBlock from '@/components/ReportBlock';
 import { formatTime } from '@/lib/jobs';
 
 interface Message {
@@ -22,14 +23,17 @@ interface Message {
 
 interface ChatProps {
   jobId: string;
+  peerId?: string;
   peerName?: string;
   subtitle?: string;
   quickReplies?: string[];
   onClose?: () => void;
+  /** The other person was blocked from the chat. */
+  onBlocked?: () => void;
 }
 
 // Full-screen job chat, styled after the "Pro Chat" screen.
-export default function Chat({ jobId, peerName, subtitle, quickReplies = [], onClose }: ChatProps) {
+export default function Chat({ jobId, peerId, peerName, subtitle, quickReplies = [], onClose, onBlocked }: ChatProps) {
   const { user } = useAuthStore();
   const [messages, setMessages] = useState<Message[]>([]);
   const [newMessage, setNewMessage] = useState('');
@@ -104,10 +108,10 @@ export default function Chat({ jobId, peerName, subtitle, quickReplies = [], onC
 
       setMessages(prev => [...prev, response.data]);
 
-    } catch (error) {
+    } catch (error: any) {
       console.error('Failed to send message:', error);
       if (text === undefined) setNewMessage(content); // Restore message on error
-      setError('Message could not be sent. Please try again.');
+      setError(error.response?.data?.code ? error.response.data.error : 'Message could not be sent. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -131,6 +135,7 @@ export default function Chat({ jobId, peerName, subtitle, quickReplies = [], onC
               <i className="h-2 w-2 rounded-full bg-mint-600" />{subtitle || 'Job chat'}
             </p>
           </div>
+          {peerId && <ReportBlock compact person={{ id: peerId, name: peerName || 'this person' }} jobId={jobId} onBlocked={onBlocked} />}
         </header>
 
         {error && <p role="alert" className="alert-error mx-4 mb-2">{error}</p>}
