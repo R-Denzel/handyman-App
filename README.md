@@ -228,9 +228,9 @@ The client also ships as native iOS and Android apps (Capacitor). See [MOBILE.md
 Set `GOOGLE_CLIENT_ID` on the server to the web client ID from Google Cloud (Google Auth Platform > Clients). The button appears on the sign-in and sign-up pages only when it is set. The client secret is not used.
 
 - Every web address that shows the button must be listed under the client's **Authorised JavaScript origins** (for local use, both `http://localhost` and `http://localhost:3000`). Vercel preview addresses are not listed, so the button does not work there.
-- While the app's publishing status is **Testing** (Google Auth Platform > Audience), only the listed test users can sign in. Publishing needs a home page and privacy policy link on the Branding page.
+- The Google app is published (Google Auth Platform > Audience shows **In production**), so any Google account can sign in. If it is switched back to **Testing**, only the listed test users can.
 - If an email already has a password account, the person enters that password once to connect Google. Registration does not verify emails, so linking without it could hand someone an account another person opened.
-- The iOS and Android apps need their own client IDs and a native sign-in plugin, because Google blocks sign-in inside app web views. The server already accepts extra comma-separated IDs in `GOOGLE_CLIENT_ID`.
+- The Android app uses the same web client ID through a native plugin, and also needs an Android client in the same Google Cloud project. See [MOBILE.md](MOBILE.md#google-sign-in-on-android). The iPhone app shows no Google button until Sign in with Apple is added.
 
 ## Privacy, safety and store rules
 
