@@ -63,6 +63,30 @@ browser instead.
   comma-separated web origins.
 - Vercel hosting works: the app uses polling there, as the website does.
 
+## Google sign-in on Android
+
+The app opens Android's own account picker (`@capawesome/capacitor-google-sign-in`), because
+Google blocks its web button inside apps. It reads the web client ID from the server, so
+nothing has to be set at build time. Google also checks that the app was signed with a key it
+knows, so create one **Android** client per signing key in Google Cloud (project "HandyMan App",
+Google Auth Platform > Clients > Create client > Android):
+
+- Package name: `com.handymanofficial.app`
+- SHA-1 fingerprint, from whichever key signed that build:
+  - **Run from Android Studio** (debug key):
+    `keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android`
+    (Windows PowerShell: `"$env:USERPROFILE\.android\debug.keystore"` as the path)
+  - **Installed from Google Play:** the **app signing key** shown in Play Console under app
+    signing. It is not the upload key.
+  - **Release APK installed by hand:** the upload key.
+
+These client IDs are not entered anywhere else. If the button says sign-in did not work on this
+phone, a missing or wrong fingerprint is the most likely cause.
+
+**iPhone:** the button is hidden and the plugin is left out (`ios.includePlugins` in
+`capacitor.config.ts`), because Apple asks apps that offer Google sign-in to offer an
+equivalent privacy-focused option such as Sign in with Apple. When adding any other plugin for iOS, add it to that list.
+
 ## Icons and splash screen
 
 Generated from `client/assets/` (made from the existing logo in `client/public/`):
