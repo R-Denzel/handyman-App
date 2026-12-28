@@ -5,12 +5,13 @@ import { useRouter, useParams } from 'next/navigation';
 import api from '@/lib/api';
 import { useAuthStore } from '@/lib/store';
 import { getSocket } from '@/lib/socket';
+import ReportBlock from '@/components/ReportBlock';
 import Chat from '@/components/Chat';
 import dynamic from 'next/dynamic';
 import { formatApproxDistance, distanceKm, formatLiveDistance } from '@/lib/format';
 import { Screen, TopBar, Avatar, Stars, LoadingScreen } from '@/components/ui/Screen';
 import Icon from '@/components/ui/Icon';
-import { categoryLabel, categoryIcon, formatMoney, formatTime, shortJobId, statusLabel } from '@/lib/jobs';
+import { categoryLabel, categoryIcon, formatMoney, formatTime, shortJobId, statusLabel, DELETED_USER } from '@/lib/jobs';
 
 const HandymenMap = dynamic(() => import('@/components/HandymenMap'), {
   ssr: false,
@@ -202,6 +203,11 @@ export default function JobDetailPage() {
     }
   };
 
+  const afterBlock = () => {
+    setShowChat(false);
+    void fetchJob();
+  };
+
   const cancelJob = async () => {
     if (!confirm('Cancel this job request?')) return;
     setActionLoading(true);
@@ -368,18 +374,23 @@ export default function JobDetailPage() {
 
         {/* Handyman */}
         {job.handyman && (
-          <section className="glass-card flex items-center justify-between gap-3 p-4">
-            <div className="flex min-w-0 items-center gap-3">
-              <Avatar name={job.handyman.name} ring />
-              <div className="min-w-0">
-                <p className="truncate text-lg font-bold">{job.handyman.name}</p>
-                <p className="text-sm text-slate-600">{categoryLabel(job.category)} · your handyman</p>
+          <section className="glass-card p-4">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-3">
+                <Avatar name={job.handyman.name} ring />
+                <div className="min-w-0">
+                  <p className="truncate text-lg font-bold">{job.handyman.name}</p>
+                  <p className="text-sm text-slate-600">{categoryLabel(job.category)} · your handyman</p>
+                </div>
               </div>
+              {canChat && (
+                <button type="button" onClick={() => setShowChat(true)} aria-label={`Message ${handymanName}`} className="glass-circle bg-primary-400/90 hover:bg-primary-300">
+                  <Icon name="chat" />
+                </button>
+              )}
             </div>
-            {canChat && (
-              <button type="button" onClick={() => setShowChat(true)} aria-label={`Message ${handymanName}`} className="glass-circle bg-primary-400/90 hover:bg-primary-300">
-                <Icon name="chat" />
-              </button>
+            {job.handyman.name !== DELETED_USER && (
+              <div className="mt-3"><ReportBlock person={job.handyman} jobId={job.id} onBlocked={afterBlock} /></div>
             )}
           </section>
         )}
@@ -484,10 +495,12 @@ export default function JobDetailPage() {
       {showChat && job.handyman && (
         <Chat
           jobId={jobId}
+          peerId={job.handyman.id}
           peerName={job.handyman.name}
           subtitle={`${statusLabel(job.status)} · ${categoryLabel(job.category)}`}
           quickReplies={job.status === 'ACCEPTED' ? ['When will you arrive?', 'The gate is open', 'Please call when you are close'] : ['Thank you!', 'How is it going?', 'Please send an update']}
           onClose={() => setShowChat(false)}
+          onBlocked={afterBlock}
         />
       )}
 
@@ -612,6 +625,7 @@ export default function JobDetailPage() {
                         </button>
                       </div>
                       {handyman.bio && <p className="mt-2 line-clamp-2 text-sm text-slate-600">{handyman.bio}</p>}
+                      <div className="mt-1"><ReportBlock person={handyman} onBlocked={() => setHandymen((all) => all.filter((item) => item.id !== handyman.id))} /></div>
                     </div>
                   ))
                 )}

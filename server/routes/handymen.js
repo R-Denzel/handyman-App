@@ -1,6 +1,8 @@
 import express from 'express';
 import prisma from '../config/database.js';
-import { authenticate, authorize } from '../middleware/auth.js';
+import { authenticate, authorize, requireTerms } from '../middleware/auth.js';
+import { findObjectionable } from '../services/contentFilter.js';
+import { blockedUserIds } from '../services/safety.js';
 import { findNearbyHandymen, toPublicProvider } from '../services/locationService.js';
 
 const CATEGORIES = ['PLUMBING', 'ELECTRICAL', 'CARPENTRY', 'PAINTING', 'APPLIANCE_REPAIR', 'HVAC', 'TILING', 'TAILORING', 'GENERAL'];
@@ -24,7 +26,8 @@ router.get('/nearby', authenticate, authorize('CUSTOMER'), async (req, res) => {
     }
 
     const handymen = await findNearbyHandymen(prisma, latitude, longitude, category || null, radiusKm);
-    const results = handymen.slice(0, 50).map(toPublicProvider);
+    const blocked = await blockedUserIds(req.user.id);
+    const results = handymen.filter((handyman) => !blocked.has(handyman.id)).slice(0, 50).map(toPublicProvider);
 
     res.json(results);
   } catch (error) {
@@ -33,17 +36,17 @@ router.get('/nearby', authenticate, authorize('CUSTOMER'), async (req, res) => {
   }
 });
 
-// Get handyman profile
-router.get('/:id', async (req, res) => {
+// Get handyman profile. Contact details and exact position are left out: the
+// customer gets a phone number only through an accepted job.
+router.get('/:id', authenticate, async (req, res) => {
   try {
     const { id } = req.params;
 
     const handyman = await prisma.user.findUnique({
-      where: { id, role: 'HANDYMAN' },
+      where: { id, role: 'HANDYMAN', deletedAt: null },
       select: {
         id: true,
         name: true,
-        phone: true,
         avatar: true,
         bio: true,
         serviceCategories: true,
@@ -51,9 +54,6 @@ router.get('/:id', async (req, res) => {
         ratingCount: true,
         totalJobs: true,
         isAvailable: true,
-        latitude: true,
-        longitude: true,
-        address: true,
       },
     });
 
@@ -70,7 +70,7 @@ router.get('/:id', async (req, res) => {
 });
 
 // Update handyman profile
-router.put('/:id', authenticate, authorize('HANDYMAN'), async (req, res) => {
+router.put('/:id', authenticate, authorize('HANDYMAN'), requireTerms, async (req, res) => {
   try {
     const { id } = req.params;
 
@@ -121,6 +121,10 @@ router.put('/:id', authenticate, authorize('HANDYMAN'), async (req, res) => {
 
     if (bio !== undefined && (typeof bio !== 'string' || bio.length > 1000)) {
       return res.status(400).json({ error: 'Bio must be 1,000 characters or fewer' });
+    }
+
+    if (findObjectionable(name) || findObjectionable(bio)) {
+      return res.status(400).json({ error: 'Your name or bio contains language that is not allowed on HandyMan.' });
     }
 
     if (

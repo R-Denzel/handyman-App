@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from 'next'
 import '@fontsource-variable/plus-jakarta-sans'
 import './globals.css'
 import AuthBootstrap from '@/components/AuthBootstrap'
+import { SafetyNotice } from '@/components/ReportBlock'
+import TermsGate from '@/components/TermsGate'
 
 export const metadata: Metadata = {
   title: 'HandyMan — Trusted help at your doorstep',
@@ -27,6 +29,8 @@ export default function RootLayout({
       <body className="font-sans">
         <AuthBootstrap />
         {children}
+        <SafetyNotice />
+        <TermsGate />
       </body>
     </html>
   )

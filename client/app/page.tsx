@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAuthStore } from '@/lib/store';
 import { BrandMark } from '@/components/ui/Screen';
+import { LegalLinks } from '@/components/legal/LegalPage';
 import Icon from '@/components/ui/Icon';
 import { CATEGORIES } from '@/lib/jobs';
 
@@ -72,6 +73,8 @@ export default function Home() {
             </div>
           ))}
         </section>
+
+        <footer className="mt-8"><LegalLinks /></footer>
       </div>
     </main>
   );

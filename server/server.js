@@ -9,6 +9,8 @@ import authRoutes from './routes/auth.js';
 import jobRoutes from './routes/jobs.js';
 import messageRoutes from './routes/messages.js';
 import handymanRoutes from './routes/handymen.js';
+import accountRoutes from './routes/account.js';
+import safetyRoutes from './routes/safety.js';
 import locationRoutes from './routes/location.js';
 import prisma from './config/database.js';
 
@@ -44,6 +46,8 @@ app.use('/api/jobs', jobRoutes);
 app.use('/api/messages', messageRoutes);
 app.use('/api/handymen', handymanRoutes);
 app.use('/api/location', locationRoutes);
+app.use('/api/account', accountRoutes);
+app.use('/api/safety', safetyRoutes);
 
 // Health check
 app.get('/api/health', (req, res) => {

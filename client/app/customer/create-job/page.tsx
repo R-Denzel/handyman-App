@@ -310,6 +310,8 @@ export default function CreateJobPage() {
             </div>
           </div>
 
+          <p className="mt-2 text-xs text-slate-500">Voice is turned into text by your browser or phone. HandyMan gets only the text.</p>
+
           <div className="mt-4 flex gap-2 overflow-x-auto pb-1">
             {QUICK_STARTS.map((item) => (
               <button key={item} type="button" onClick={() => addQuickStart(item)} className="chip shrink-0 text-xs">
@@ -361,7 +363,7 @@ export default function CreateJobPage() {
             {sectionNumber(locationReady, 3)}
             <div>
               <h2 className="text-lg font-bold">Job location</h2>
-              <p className="text-sm text-slate-600">Only the handyman you choose sees the exact address.</p>
+              <p className="text-sm text-slate-600">A handyman sees the exact place only after accepting.</p>
             </div>
           </div>
 

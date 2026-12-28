@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import api from '@/lib/api';
 import { useAuthStore } from '@/lib/store';
+import { afterSignIn } from '@/lib/afterSignIn';
+import { LegalLinks } from '@/components/legal/LegalPage';
 import AuthLayout, { IconField } from '@/components/ui/AuthLayout';
 import GoogleSignIn from '@/components/GoogleSignIn';
 import Icon from '@/components/ui/Icon';
@@ -32,7 +34,7 @@ export default function LoginPage() {
     try {
       const response = await api.post('/auth/login', formData);
       setAuth(response.data.user, response.data.token);
-      router.push(response.data.user.role === 'CUSTOMER' ? '/customer/dashboard' : '/handyman/dashboard');
+      router.push(afterSignIn(response.data.user));
     } catch (err: any) {
       if (err.code === 'ERR_NETWORK') {
         setError('Cannot reach the HandyMan server. Please make sure the app backend is running.');
@@ -87,6 +89,7 @@ export default function LoginPage() {
         </button>
       </form>
       <GoogleSignIn />
+      <LegalLinks className="mt-8" />
     </AuthLayout>
   );
 }

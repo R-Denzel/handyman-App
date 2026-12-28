@@ -6,6 +6,8 @@ import { rateLimit } from 'express-rate-limit';
 import prisma from '../config/database.js';
 import { authenticate } from '../middleware/auth.js';
 import { isEmailConfigured, sendPasswordResetEmail } from '../services/emailService.js';
+import { TERMS_VERSION } from '../config/legal.js';
+import { findObjectionable } from '../services/contentFilter.js';
 import { GoogleUnavailableError, googleClientIds, verifyGoogleCredential } from '../services/googleAuth.js';
 
 const router = express.Router();
@@ -57,6 +59,10 @@ router.post('/register', async (req, res) => {
       return res.status(400).json({ error: 'Invalid role' });
     }
 
+    if (findObjectionable(name)) {
+      return res.status(400).json({ error: 'Please use your real name.' });
+    }
+
     // Check if user exists
     const existingUser = await prisma.user.findUnique({
       where: { email },
@@ -80,6 +86,7 @@ router.post('/register', async (req, res) => {
         latitude,
         longitude,
         address,
+        ...(req.body.acceptTerms === true ? { termsVersion: TERMS_VERSION, termsAcceptedAt: new Date() } : {}),
       },
       select: {
         id: true,
@@ -88,6 +95,7 @@ router.post('/register', async (req, res) => {
         role: true,
         phone: true,
         avatar: true,
+        termsVersion: true,
       },
     });
 
@@ -134,7 +142,7 @@ router.post('/login', async (req, res) => {
     // Generate token
     const token = createToken(user.id);
 
-    const { password: _, googleId: __, ...userWithoutPassword } = user;
+    const { password: _, googleId: __, deletedAt: ___, ...userWithoutPassword } = user;
 
     res.json({
       user: userWithoutPassword,
@@ -169,7 +177,7 @@ router.post('/google', googleLimiter, async (req, res) => {
   }
 
   const select = {
-    id: true, email: true, name: true, role: true, phone: true, avatar: true,
+    id: true, email: true, name: true, role: true, phone: true, avatar: true, termsVersion: true,
   };
 
   try {
