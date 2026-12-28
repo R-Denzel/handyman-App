@@ -100,7 +100,56 @@ so job pages now use `/customer/job?id=<id>` and `/handyman/job?id=<id>` on the 
 
 - Location while the app is open: finding nearby handymen and live tracking that the
   user turns on for a job. No background location.
-- Microphone: voice notes when describing a job.
+- No microphone. The "Describe by voice" button only shows in browsers that support
+  speech recognition; the apps' web views don't, so it is hidden there. People can
+  still use their keyboard's voice typing.
 
 Wording is in `ios/App/App/Info.plist`; Android permissions are in
 `android/app/src/main/AndroidManifest.xml`.
+
+## Releasing the Android app on Google Play
+
+### 1. Build the release bundle (on the Windows PC)
+
+From `client/`, in PowerShell:
+
+```
+$env:NEXT_PUBLIC_API_URL="https://handyman-app-phi-six.vercel.app"
+npm run cap:sync
+```
+
+Before each new upload, raise `versionCode` (1, 2, 3...) and `versionName` in
+`android/app/build.gradle`. Google Play refuses a bundle whose `versionCode` it has seen.
+
+Then in Android Studio (project `client/android`): **Build > Generate Signed App Bundle
+or APK > Android App Bundle**.
+
+- First time: **Create new...** key store. Save it **outside** the project folder, for
+  example `C:\Users\Pc\Documents\handyman-keys\upload-key.jks`. Pick a strong password,
+  alias `upload`, validity 25+ years.
+- This is your **upload key**. Back up the `.jks` file and both passwords somewhere safe
+  (a password manager plus a USB stick). Never put them in git, chat or email. If it is
+  lost, Google can reset it, but that takes days.
+- Choose the **release** build variant. The bundle lands in
+  `client/android/app/release/app-release.aab`.
+
+### 2. Upload it
+
+In [Play Console](https://play.google.com/console): **Create app** (name HandyMan,
+app, free). Then **Test and release > Testing > Internal testing > Create new release**,
+keep **Play App Signing** on (Google holds the final signing key), and upload the `.aab`.
+
+### 3. Google sign-in on the Play version
+
+Play re-signs the app with Google's key, which has a different SHA-1 from the debug key.
+Copy the **App signing key certificate SHA-1** from **Test and release > App integrity >
+App signing** and add it as another Android OAuth client (package
+`com.handymanofficial.app`) in Google Cloud. Without it, Google sign-in fails in the Play
+version while still working in debug builds.
+
+### 4. Getting to production
+
+A personal developer account made after 13 Nov 2023 must run a **closed test with at
+least 12 testers opted in for 14 days in a row** before it can apply for production.
+Fill in the store listing, Data safety, content rating, target audience and app access
+forms (answers in the "HandyMan store submission answers" doc) while the test runs.

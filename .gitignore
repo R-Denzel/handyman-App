@@ -37,3 +37,8 @@ Thumbs.db
 
 # TypeScript incremental build info
 *.tsbuildinfo
+
+# Android signing keys: never commit
+*.jks
+*.keystore
+keystore.properties

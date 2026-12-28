@@ -50,7 +50,5 @@
 	<true/>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>HandyMan uses your location to find handymen near you and, when you choose to share it, to show your live position on an active job.</string>
-	<key>NSMicrophoneUsageDescription</key>
-	<string>HandyMan uses the microphone so you can describe a job with a voice note.</string>
 </dict>
 </plist>

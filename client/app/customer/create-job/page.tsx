@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import api from '@/lib/api';
 import { useAuthStore } from '@/lib/store';
 import dynamic from 'next/dynamic';
+import { isNativeApp } from '@/lib/platform';
 import type { MapHandyman } from '@/components/HandymenMap';
 import { Screen, TopBar } from '@/components/ui/Screen';
 import Icon from '@/components/ui/Icon';
@@ -38,6 +39,14 @@ export default function CreateJobPage() {
   const [error, setError] = useState('');
   const [recording, setRecording] = useState(false);
   const [mediaRecorder, setMediaRecorder] = useState<any>(null);
+  // Voice input uses the browser's speech recognition. The iOS and Android apps'
+  // web views don't support it (and the apps don't ask for the microphone), so
+  // the button only shows in browsers that have it. Phone keyboards still offer
+  // voice typing in the text box.
+  const [voiceAvailable, setVoiceAvailable] = useState(false);
+  useEffect(() => {
+    setVoiceAvailable(!isNativeApp() && ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window));
+  }, []);
 
   useEffect(() => {
     if (!authReady) return;
@@ -296,6 +305,7 @@ export default function CreateJobPage() {
               placeholder="e.g. The kitchen sink pipe has been leaking under the cabinet since yesterday."
             />
             <div className="flex items-center justify-between gap-3 border-t border-slate-100 px-3 py-2">
+              {voiceAvailable ? (
               <button
                 type="button"
                 onClick={recording ? stopRecording : startRecording}
@@ -304,6 +314,7 @@ export default function CreateJobPage() {
               >
                 {recording ? <><span className="h-2 w-2 animate-pulse rounded-full bg-white" />Listening… tap to stop</> : <><Icon name="mic" className="h-4 w-4" />Describe by voice</>}
               </button>
+              ) : <span />}
               <span className={`text-xs font-medium ${description.length > DESCRIPTION_LIMIT * 0.9 ? 'text-primary-700' : 'text-slate-400'}`}>
                 {description.length}/{DESCRIPTION_LIMIT}
               </span>
