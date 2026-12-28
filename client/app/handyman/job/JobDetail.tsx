@@ -138,7 +138,7 @@ export default function HandymanJobDetail() {
           }
         },
         () => setSharingError('Your device didn\'t share its location. Allow location access for this site to share your trip.'),
-        { enableHighAccuracy: true, maximumAge: 5000 }
+        { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
       );
     };
 
