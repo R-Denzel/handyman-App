@@ -1,10 +1,9 @@
 // Facts shown in the privacy policy, terms and account deletion page.
 // Keep these the same as the developer name on Google Play and the App Store.
 export const OPERATOR = {
-  // PLACEHOLDERS: fill in all three before this goes live.
-  name: '[name to be confirmed]',
-  address: '[address to be confirmed]',
-  email: '[email to be confirmed]',
+  name: 'Denzel Robert Male',
+  address: 'Qwetu WilsonView, Keri Road, Nairobi, Kenya',
+  email: 'handymanofficial1@gmail.com',
 };
 
 // The version people agree to. Change it with TERMS_VERSION in
