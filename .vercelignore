@@ -1,0 +1,4 @@
+# Native app projects and their source images are not part of the website.
+client/android
+client/ios
+client/assets

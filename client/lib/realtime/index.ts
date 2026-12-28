@@ -1,6 +1,7 @@
 import { io } from 'socket.io-client';
 import { PollingClient } from './polling';
 import type { RealtimeClient } from './types';
+import { isLocalDevBrowser } from '../platform';
 
 // Picks the transport. Screens only call getSocket() and use on/off/emit.
 //
@@ -18,7 +19,7 @@ let clientToken: string | null = null;
 const useSocketIo = () => {
   if (process.env.NEXT_PUBLIC_REALTIME === 'polling') return false;
   if (process.env.NEXT_PUBLIC_SOCKET_URL) return true;
-  return typeof window !== 'undefined' && ['localhost', '127.0.0.1'].includes(window.location.hostname);
+  return isLocalDevBrowser();
 };
 
 function createClient(token: string | null): RealtimeClient {

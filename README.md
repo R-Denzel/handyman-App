@@ -219,6 +219,10 @@ Before deploying to production:
 7. Implement rate limiting for API endpoints
 8. Add input validation and sanitization
 
+## iOS and Android apps
+
+The client also ships as native iOS and Android apps (Capacitor). See [MOBILE.md](MOBILE.md).
+
 ## Google sign-in
 
 Set `GOOGLE_CLIENT_ID` on the server to the web client ID from Google Cloud (Google Auth Platform > Clients). The button appears on the sign-in and sign-up pages only when it is set. The client secret is not used.

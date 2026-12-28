@@ -113,7 +113,7 @@ export default function JobsList({ role }: { role: 'customer' | 'handyman' }) {
           </div>
         ) : (
           shown.map((job) => (
-            <Link key={job.id} href={`${base}/${job.id}`} className="glass-card block p-4 transition hover:bg-white/60">
+            <Link key={job.id} href={`${base}?id=${job.id}`} className="glass-card block p-4 transition hover:bg-white/60">
               <div className="flex items-center justify-between gap-3">
                 <p className="flex items-center gap-2 text-sm text-slate-700">
                   {isActiveStatus(job.status) && <i className="h-2 w-2 rounded-full bg-mint-600" />}

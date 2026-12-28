@@ -178,7 +178,7 @@ export default function CustomerDashboard() {
       </form>
 
       {currentJob && (
-        <Link href={`/customer/job/${currentJob.id}`} className="glass-card mt-5 block p-4 transition hover:bg-white/60">
+        <Link href={`/customer/job?id=${currentJob.id}`} className="glass-card mt-5 block p-4 transition hover:bg-white/60">
           <div className="flex items-center justify-between gap-3">
             <p className="flex items-center gap-2 text-sm font-semibold text-slate-700">
               <span className="relative flex h-2.5 w-2.5"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-mint-600 opacity-60" /><span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-mint-600" /></span>
