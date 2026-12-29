@@ -50,6 +50,9 @@ const GROUP_PX = 44;
 const GROUP_MAX_ZOOM = 16;
 const THEME_KEY = 'handyman-map-theme';
 const ROUTE = 'trip-route';
+// During a trip a label with the time left sits along the top of the map (its bottom edge is about
+// 42px down). A pin is 42px tall and stands on its point, so its point must stay below both.
+const TRIP_PIN_TOP = 90;
 
 const WRENCH_PATH = 'M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z';
 const HOUSE_PATH = 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z';
@@ -265,7 +268,7 @@ export default function HandymenMap(props: HandymenMapProps) {
     if (now.routeFrom) {
       const bounds = new lib.LngLatBounds(now.routeFrom, now.routeFrom).extend(now.center);
       now.routePath?.forEach(([lat, lng]) => bounds.extend([lng, lat]));
-      map.fitBounds(bounds, { ...options, maxZoom: 16 });
+      map.fitBounds(bounds, { ...options, padding: { ...options.padding, top: TRIP_PIN_TOP + 6, right: 68 }, maxZoom: 16 });
       return;
     }
     if (now.handymen.length === 0) {
@@ -418,10 +421,11 @@ export default function HandymenMap(props: HandymenMapProps) {
       framedRoute.current = false;
       return;
     }
-    const inView = line.every((point) => {
+    const inView = line.every((point, index) => {
       const { x, y } = map.project(point);
+      const isPin = index === 0 || index === line.length - 1;
       const { clientWidth, clientHeight } = map.getContainer();
-      return x > 20 && y > 44 && x < clientWidth - 20 && y < clientHeight - 24;
+      return x > 20 && y > (isPin ? TRIP_PIN_TOP : 44) && x < clientWidth - 20 && y < clientHeight - 24;
     });
     if (!framedRoute.current || (!inView && !movedByUser.current)) {
       framedRoute.current = true;
